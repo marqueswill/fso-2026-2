@@ -15,3 +15,5 @@
 # Portanto, não há preempção na alocação dos dispositivos de E/S. Assim, processos de tempo real
 # não precisam de recursos de I/O
 # =================================================================================================
+
+class ResourceManager: ...

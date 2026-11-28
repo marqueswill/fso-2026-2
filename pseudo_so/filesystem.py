@@ -24,3 +24,8 @@
 # mapa com a atual ocupação do disco, descrevendo quais arquivos estão em cada bloco, e quais são
 # os
 # =================================================================================================
+
+class FileSystem:
+
+    def __init__(self, files_path) -> None:
+        pass

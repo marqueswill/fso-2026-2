@@ -20,3 +20,8 @@
 # sem afetar o seu tempo de uso da CPU. É importante considerar que para todos os processos a
 # pré-carga é definida em uma página.
 # =================================================================================================
+
+class MemoryManager: 
+
+    def __init__(self, reference_strings) -> None:
+        pass
