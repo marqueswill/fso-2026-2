@@ -5,6 +5,8 @@ from enum import Enum
 # MÓDULO DE PROCESSOS (process)
 # =================================================================================================
 
+REAL_TIME_PRIORITY = 0
+LOWEST_USER_PRIORITY = 3
 
 class ProcessState(Enum):
     NEW = "new"  # criado mas não chegou na fila
@@ -24,8 +26,28 @@ class Process:
     max_frames: int
     printer: bool
     scanner: bool
-    driver: bool 
+    modem: bool 
     sata: bool
-    
+
     # estado de execução
     state: ProcessState = field(default=ProcessState.NEW, init=False)
+    current_priority: int = field(init=False)
+    remaining_time: int = field(init=False)
+    remaining_time: int = field(init=False)
+    pages_allocated: int = field(default=0, init=False)
+
+    def __post_init__(self):
+        self.current_priority = self.priority
+        self.remaining_time = self.cpu_time
+
+    @property
+    def is_real_time(self) -> bool:
+        return self.priority == REAL_TIME_PRIORITY
+
+    @property
+    def executed(self) -> int:
+        return self.cpu_time - self.remaining_time
+
+    @property
+    def uses_io(self) -> bool:
+        return bool(self.printer or self.scanner or self.modem or self.sata)
