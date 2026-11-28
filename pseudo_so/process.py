@@ -29,11 +29,11 @@ class Process:
     modem: bool 
     sata: bool
 
-    # estado de execução
+    # estado e tempos
     state: ProcessState = field(default=ProcessState.NEW, init=False)
     current_priority: int = field(init=False)
     remaining_time: int = field(init=False)
-    remaining_time: int = field(init=False)
+    wait_time: int = field(default=0, init=False)
     pages_allocated: int = field(default=0, init=False)
 
     def __post_init__(self):
@@ -42,12 +42,30 @@ class Process:
 
     @property
     def is_real_time(self) -> bool:
+        """_summary_
+
+        Returns:
+            bool: _Se o processo é de tempo real_
+        """
+
         return self.priority == REAL_TIME_PRIORITY
 
     @property
     def executed(self) -> int:
+        """_summary_
+
+        Returns:
+            int: _O tempo de CPU já executado._
+        """
+
         return self.cpu_time - self.remaining_time
 
     @property
     def uses_io(self) -> bool:
+        """_summary_
+
+        Returns:
+            bool: _Se o processo é IO bound_
+        """
+
         return bool(self.printer or self.scanner or self.modem or self.sata)

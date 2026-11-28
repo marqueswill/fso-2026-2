@@ -39,17 +39,26 @@ class ProcessQueue:
         self._items = deque()
         self._capacity = capacity
 
-    # adiciona na fila
-    def push(self):
+
+    def push(self, process):
+        """_Adiciona um processo à fila._
+
+        Args:
+            process (_type_): _description_
+        """
         pass
 
-    # retira o primeiro
     def pop(self):
+        """_Retira o primeiro processo da fila._
+        """
         pass
 
-    # usado para preempcao
-    def remove(self):
-        # chechar se o processo e de user
+    def remove(self, process):
+        """_Retira um processo específico do meio da fila._
+
+        Args:
+            process (_type_): _description_
+        """
         pass
     
     def is_empty(self):
@@ -67,13 +76,39 @@ class Scheduler:
     def __init__(self) -> None:
         self.global_queue = ProcessQueue() # fila de staging -> NEW e BLOCKED
 
+        # filas de prontos
         self.real_time_queue = ProcessQueue()
         self.user_queues = [ProcessQueue() for _ in range(self.NUM_USER_QUEUES)]
 
-    # determina a prioridade e adiciona para sua respectiva fila
+    ### Entrada no sistema ###
+    
+    def submit(self, process):
+        """_Adiciona o processo à fila global._
+
+        Args:
+            process (_type_): _description_
+        """
+        pass
+    
     def admit(self, process):
+        """_Transfere um processo da fila global e vai pra uma das filas de prontos._
+
+        Args:
+            process (_type_): _description_
+        """
         pass
 
+    def waiting(self):
+        """_Retorna os processos esperando na fila global._
+        """
+        pass
+    
+    def reject(self, process):
+        """_Retira o processo da fila global._
+        """
+        pass
+    
+    ### ESCALONAMENTO ###
     # pega proximo processo com base na fila de prioridade
     def next_process(self):
         # tempo real (p0)
@@ -90,4 +125,15 @@ class Scheduler:
     # se esperar demais aumenta a prioridade
     # TODO: definir quando aplicar
     def apply_aging(self):
+        # Chamado uma vez por loop
+        # Percorre das filas mais altas para mais baixas pra evitar dois ticks
+        # Verifica se o processo pode ser movido
+        # Acumula o tempo em espera de cada processo
+        
+        pass
+
+
+    def has_ready(self):
+        """_Verifica se existe processo esperando nas filas de pronto._
+        """
         pass
