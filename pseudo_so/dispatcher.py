@@ -32,14 +32,36 @@ class Dispatcher:
         self.scheduler = scheduler
 
     def run(self):
+        # Pro
         while not self._all_finished():
+            self._handle_arrivals()
+            self._admit_waiting()
+            self._schedule()
+            self.scheduler.apply_aging()
+            self._execute()
 
             self.clock += 1
 
+        self.filesystem.execute(self.processes) # assumi que ele vai aplicar operações em batch com todos processos já criados
         self._print_report()
 
     def _all_finished(self):
         return True
 
+    def _handle_arrivals(self):
+        pass
+
+    def _admit_waiting(self):
+        pass
+
+    def _schedule(self):
+        pass
+    
+    def _execute(self):
+        pass
+
+    def _print_creation(self, process):
+        pass
+    
     def _print_report(self):
         pass
