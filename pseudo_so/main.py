@@ -82,37 +82,36 @@
 # tamanho, que foi especificado em 1k
 # =================================================================================================
 
+import os
 import sys
 
 from dispatcher import Dispatcher
 from filesystem import FileSystem
+from input_parser import InputError, parse_processes, parse_reference_strings
 from memory import MemoryManager
 from resources import ResourceManager
 from scheduler import Scheduler
 
-def parse_processes(path):
-    pass
-
-def parse_reference_strings(path):
-    pass
 
 def main(argv):
     if len(argv) != 4:
-        print(f"uso: python3 {argv[0].split("/")[-1]} processes.txt files.txt string.txt", file=sys.stderr)
+        program = os.path.basename(argv[0])
+        print(f"uso: python3 {program} processes.txt files.txt string.txt", file=sys.stderr)
         return 1
-
-    # TODO: module to parse input files
 
     processes_path, files_path, strings_path = argv[1:]
     try:
-        specs = parse_processes(processes_path)
+        processes = parse_processes(processes_path)
         reference_strings = parse_reference_strings(strings_path)
     except OSError as e:
         print(f"erro ao ler arquivo de entrada: {e}", file=sys.stderr)
         return 1
+    except InputError as e:
+        print(f"erro no arquivo de entrada: {e}", file=sys.stderr)
+        return 1
 
     dispatcher = Dispatcher(
-        processes=specs,
+        processes=processes,
         memory=MemoryManager(reference_strings),
         resources=ResourceManager(),
         filesystem=FileSystem(files_path),

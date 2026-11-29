@@ -16,4 +16,29 @@
 # não precisam de recursos de I/O
 # =================================================================================================
 
-class ResourceManager: ...
+from enum import Enum
+
+
+class Resource(Enum):
+    PRINTER = "printer"
+    SCANNER = "scanner"
+    MODEM = "modem"
+    SATA = "sata"
+
+
+class ResourceManager:
+    TOTAL = {
+        Resource.PRINTER: 2,
+        Resource.SCANNER: 1,
+        Resource.MODEM: 1,
+        Resource.SATA: 2,
+    }
+
+    def __init__(self) -> None:
+        self.available = dict(self.TOTAL)
+
+    def allocate(self, process) -> bool:
+        pass
+
+    def release(self, process) -> None:
+        pass
