@@ -17,7 +17,6 @@ REAL_TIME_PRIORITY = 0
 LOWEST_USER_PRIORITY = 3
 
 class ProcessState(Enum):
-    NEW = "new"  # criado, aguardando admissão na fila global
     BLOCKED = "blocked"  # na fila mas sendo bloqueado
     READY = "ready"  # na fila e pronto pra ser processado
     RUNNING = "running"  # está sendo processado
@@ -37,7 +36,7 @@ class Process:
     sata: bool
 
     # estado e tempos
-    state: ProcessState = field(default=ProcessState.NEW, init=False)
+    state: ProcessState = field(default=ProcessState.READY, init=False)
     current_priority: int = field(init=False)
     remaining_time: int = field(init=False)
     wait_time: int = field(default=0, init=False)
