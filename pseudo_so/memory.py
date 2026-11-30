@@ -21,7 +21,13 @@
 # pré-carga é definida em uma página.
 # =================================================================================================
 
+from process import Process
+
+
 class MemoryManager: 
 
     def __init__(self, reference_strings) -> None:
         pass
+
+    def can_allocate(self, process: Process) -> bool:
+        return False
