@@ -53,6 +53,10 @@ class Dispatcher:
 
     def _admit_waiting(self):
         pass
+        # Alocação de recursos feita em conjunto
+        # if self.memory.can_allocate(process) and self.resources.can_allocate(process):
+        #     self.memory.allocate(process)
+        #     self.resources.allocate(process)
 
     def _schedule(self):
         pass

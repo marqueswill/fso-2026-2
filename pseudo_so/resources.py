@@ -18,6 +18,8 @@
 
 from enum import Enum
 
+from process import Process
+
 
 class Resource(Enum):
     PRINTER = "printer"
@@ -25,6 +27,12 @@ class Resource(Enum):
     MODEM = "modem"
     SATA = "sata"
 
+
+class DoubleResourceAllocation(RuntimeError):
+    """Recursos alocados duas vezes para um mesmo processo."""
+
+class NoAvaliableResources(Exception):
+    """Não há recursos disponíveis para o processo."""    
 
 class ResourceManager:
     TOTAL = {
@@ -36,9 +44,42 @@ class ResourceManager:
 
     def __init__(self) -> None:
         self.available = dict(self.TOTAL)
+        self.holders: set[int] = set()  # quais processos estão com recursos
 
-    def allocate(self, process) -> bool:
-        pass
+    def allocate(self, process: Process) -> None:
+        if process.pid in self.holders:
+            raise DoubleResourceAllocation
 
-    def release(self, process) -> None:
-        pass
+        if not self.can_allocate(process):
+            raise NoAvaliableResources
+
+        for resource in self._resources_from(process):
+            self.available[resource] -= 1
+
+        self.holders.add(process.pid)
+
+    def release(self, process: Process) -> None:
+        if process.pid not in self.holders:
+            return
+
+        for resource in self._resources_from(process):
+            self.available[resource] += 1
+
+        self.holders.discard(process.pid)
+
+    def can_allocate(self, process: Process) -> bool:
+        """Usado pelo dispatcher antes de fazer alocação de recursos."""
+        for resource in self._resources_from(process):
+            if self.available[resource] == 0:
+                return False
+
+        return True
+
+    def _resources_from(self, process: Process) -> list[Resource]:
+        requested_resources = []
+
+        for resource in Resource:
+            if getattr(process, resource.value):
+                requested_resources.append(resource)
+
+        return requested_resources
