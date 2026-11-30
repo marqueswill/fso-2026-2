@@ -1,10 +1,10 @@
+from pathlib import Path
 import pytest
 
 from input_parser import InputError, parse_processes, parse_reference_strings
 from process import Process
 
-EXAMPLES_DIR = "tests/examples"
-
+EXAMPLES_DIR = Path(__file__).parent / "examples"
 
 def test_read_input_file_valid():
     input_file_path = f"{EXAMPLES_DIR}/process_example1.txt"

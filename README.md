@@ -13,4 +13,33 @@ Repositório dos trabalhos da disciplina **Fundamentos de Sistemas Operacionais*
 
 
 
-python3 dispatcher.py processes.txt files.txt string.txt
+## Como usar?
+
+```
+python3 main.py <filepath>.txt <filepath>.txt <filepath>.txt
+```
+
+Exemplo:
+
+```
+python3 main.py inputs/processes.txt inputs/files.txt inputs/string.txt
+```
+
+## Desenvolvimento
+
+Crie um venv:
+
+```
+python3 -m venv .venv
+```
+
+Ative o venv
+```
+source .venv/bin/activate
+```
+
+Instale as dependência
+
+```
+pip install -r requirements.txt
+```
