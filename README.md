@@ -16,7 +16,7 @@ Repositório dos trabalhos da disciplina **Fundamentos de Sistemas Operacionais*
 ## Como usar?
 
 ```
-python3 main.py <filepath>.txt <filepath>.txt <filepath>.txt
+python3 pseudo_so/main.py <filepath>.txt <filepath>.txt <filepath>.txt
 ```
 
 Exemplo:
