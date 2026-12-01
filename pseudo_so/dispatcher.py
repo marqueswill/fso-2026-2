@@ -90,13 +90,14 @@ class Dispatcher:
             p for p in self.all_processes if p.pid not in self.rejected_pids
         ]
         results = self.filesystem.execute(valid_processes)
+
+        self.logger.page_faults(self.all_processes, self.memory)
         self.logger.file_operations(results)
 
         self.logger.final_state(
             self.all_processes, self.memory, self.resources, self.scheduler
         )
-        self.logger.page_faults(self.all_processes, self.memory)
-        self.logger.disk_map(self.filesystem.disk_blocks)
+
         self.logger.flush()
 
     def _all_finished(self):
