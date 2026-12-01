@@ -41,5 +41,5 @@ source .venv/bin/activate
 Instale as dependência
 
 ```
-pip install -r requirements.txt
+pip install -r pseudo_so/requirements.txt
 ```

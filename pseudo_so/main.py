@@ -84,12 +84,13 @@
 
 import os
 import sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from pseudo_so.dispatcher_old import Dispatcher
+from dispatcher import Dispatcher
 from filesystem import FileSystem
 from input_parser import InputError, parse_processes, parse_reference_strings
-from pseudo_so.memory_old import MemoryManager
-from pseudo_so.resources_old import ResourceManager
+from memory import MemoryManager
+from resources import ResourceManager
 from scheduler import Scheduler
 
 
