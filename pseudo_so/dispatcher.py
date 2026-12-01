@@ -192,7 +192,7 @@ class Dispatcher:
         print(f"    printers: {process.printer}")
         print(f"    scanners: {process.scanner}")
         print(f"    modem: {process.modem}")
-        print(f"    modem: {process.sata}")
+        print(f"    sata: {process.sata}")
         print()
 
     def _print_execution(self, process: Process, instruction: int) -> None:
@@ -226,7 +226,5 @@ class Dispatcher:
 
     def _print_report(self) -> None:
         """Relatórios finais dos outros módulos."""
-        for p in self.all_processes:
-            self.memory.page_faults(p.pid)
-
+        self.memory.print_report(self.all_processes)
         self.filesystem.print_report()

@@ -381,3 +381,18 @@ class MemoryManager:
             prefix = "RT " if frame.is_real_time else "USR"
             lines.append(f"  {prefix} {frame}")
         return "\n".join(lines)
+
+    def print_report(self, processes: list[Process]) -> None:
+        """
+        Imprime o total de faltas de página de cada processo.
+
+        Processos que nunca foram alocados (por exemplo, rejeitados) aparecem com
+        zero faltas.
+
+        Args:
+            processes (list[Process]): processos a listar, na ordem desejada.
+        """
+        print("Número de Faltas de Páginas por processo:")
+        for process in processes:
+            faults = self.page_faults(process.pid)
+            print(f"P{process.pid} = {faults} faltas de páginas")
