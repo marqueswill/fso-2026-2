@@ -34,3 +34,6 @@ class FileSystem:
         """_summary_
         """
         pass
+    
+    def print_report(self):
+        pass

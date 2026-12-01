@@ -24,10 +24,35 @@
 from process import Process
 
 
-class MemoryManager: 
+class MemoryManager:
 
     def __init__(self, reference_strings) -> None:
         pass
 
+    def allocate(self, process: Process) -> int:
+        """_summary_
+
+        Args:
+            process (Process): _description_
+
+        Raises:
+            NotImplementedError: _description_
+
+        Returns:
+            int: _Número de páginas alocadas._
+        """
+        raise NotImplementedError
+
+    def release(self, process: Process):
+        raise NotImplementedError
+
     def can_allocate(self, process: Process) -> bool:
-        return False
+        """Verifica se há frames livres suficientes, agora, na área do tipo do processo (tempo real ou usuário)."""
+        return True
+
+    def can_ever_allocate(self, process: Process) -> bool:
+        "Verifica se _max_frames_ não passa do tamanho da área (8 frames para tempo real, 12 para usuário)."
+        return True
+
+    def print_report(self):
+        pass
