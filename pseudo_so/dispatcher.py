@@ -49,7 +49,7 @@ class Dispatcher:
         scheduler: Scheduler,
     ):
         self.clock = 0
-        self.running = None  # processo sendo executado em um dado tick
+        self.running_process = None  # processo sendo executado em um dado tick
         self.finished_processes = 0
 
         self.all_processes = processes
@@ -124,7 +124,7 @@ class Dispatcher:
         ):
             return False
 
-        process.pages_allocated = self.memory.allocate(process)
+        self.memory.allocate(process)
         self.resources.allocate(process)
 
         return True
@@ -148,18 +148,33 @@ class Dispatcher:
 
     def _schedule(self):
         """Pede ao schedueler o próximo processo pra rodar naquele tick. Pode ser que venha None (CPU ociosa)."""
-        self.running = self.scheduler.next_process()
+        self.running_process = self.scheduler.next_process()
 
     def _execute(self):
-        if self.running is None:
+        if self.running_process is None:
+            print("CPU ociosa.")
             return
 
-        # TODO: vou implementar jaja
+        running_process = self.running_process
+
+        n = running_process.execute_instruction()
+
+        if n == 1:
+            self.memory.run_references(running_process)
+
+        self._print_execution(running_process, n)
+
+        if running_process.is_finished:
+            self._finish(running_process, Termination.FINISHED)
+        else:
+            self.scheduler.return_process(running_process)
+
+        self.running_process = None
 
     def _is_stuck(self) -> bool:
         """Lógica para verificar se a simulação travou. Em teoria, isso só deve ocorrer por conta de algum bug."""
         return (
-            self.running is None  # CPU ociosa
+            self.running_process is None  # CPU ociosa
             and not self.scheduler.has_ready  # Não existe processo PRONTO
             and len(self.pending_arrivals) == 0  # Não vai chegar mais processo
             and not self._all_finished()  # Ainda há processo não encerrado
@@ -170,11 +185,14 @@ class Dispatcher:
         processo é admitido/criado."""
         print("dispatcher =>")
         print(f"    PID: {process.pid}")
+        print(f"    frames: {process.max_frames}")
         print(f"    priority: {process.priority}")
+        print(f"    time: {process.cpu_time}")
         print(f"    pages: {process.pages_allocated}")
         print(f"    printers: {process.printer}")
         print(f"    scanners: {process.scanner}")
-        print(f"    drivers: {process.modem or process.sata}")
+        print(f"    modem: {process.modem}")
+        print(f"    modem: {process.sata}")
         print()
 
     def _print_execution(self, process: Process, instruction: int) -> None:
@@ -208,5 +226,7 @@ class Dispatcher:
 
     def _print_report(self) -> None:
         """Relatórios finais dos outros módulos."""
-        self.memory.print_report()
+        for p in self.all_processes:
+            self.memory.page_faults(p.pid)
+
         self.filesystem.print_report()
