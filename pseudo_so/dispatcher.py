@@ -91,6 +91,7 @@ class Dispatcher:
         ]
         results = self.filesystem.execute(valid_processes)
 
+        # assumi que ele vai aplicar operações em batch com todos processos já criados
         self.logger.page_faults(self.all_processes, self.memory)
         self.logger.file_operations(results)
 
