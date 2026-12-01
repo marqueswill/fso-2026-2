@@ -305,9 +305,8 @@ class EventLogger:
         self._log(recuo + " " + "".join(f"{i:^4}" for i in range(len(blocks))).rstrip())
 
     def page_faults(self, processes, memory):
-
-        self._secao("Número de Faltas de Páginas por processo")
         self._resumo_processos(processes, memory)
+        self._secao("Número de Faltas de Páginas por processo")
 
         for process in processes:
             n = memory.page_faults(process.pid)
