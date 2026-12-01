@@ -228,13 +228,3 @@ class FileSystem:
 
         return [False, None]
 
-    def print_report(self, results):
-        print("Sistema de arquivos =>")
-
-        for number, result in enumerate(results, start=1):
-            status = "Sucesso" if result.success else "Falha"
-            print(f"\nOperação {number} => {status}")
-            print(result.message)
-
-        print("\nMapa de ocupação do disco:")
-        print(" ".join(str(block) for block in self.disk_blocks))
