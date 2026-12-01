@@ -274,13 +274,18 @@ class Scheduler:
             process.current_priority += 1
         self._add_ready(process)
 
-    def apply_aging(self) -> None:
+    def apply_aging(self) -> list[tuple[Process, int, int]]:
         """Acumula a espera e promove quem esperou AGING_LIMIT ticks.
 
         Chamado uma vez por tick. Percorre da fila mais prioritária para a
         menos prioritária: assim, um processo promovido vai para uma fila
         já percorrida e não sobe dois níveis no mesmo tick.
+
+        Returns:
+            list[tuple[Process, int, int]]: processos promovidos neste tick,
+                com a prioridade antiga e a nova.
         """
+        promoted = []
         for priority in range(
             HIGHEST_USER_PRIORITY + 1, LOWEST_USER_PRIORITY + 1
         ):
@@ -289,6 +294,8 @@ class Scheduler:
                 process.wait_time += 1
                 if process.wait_time >= AGING_LIMIT:
                     self._promote(process, queue)
+                    promoted.append((process, priority, process.current_priority))
+        return promoted
 
     @property
     def has_ready(self) -> bool:

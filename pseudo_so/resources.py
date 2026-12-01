@@ -31,8 +31,10 @@ class Resource(Enum):
 class DoubleResourceAllocation(RuntimeError):
     """Recursos alocados duas vezes para um mesmo processo."""
 
+
 class NoAvaliableResources(Exception):
-    """Não há recursos disponíveis para o processo."""    
+    """Não há recursos disponíveis para o processo."""
+
 
 class ResourceManager:
     TOTAL = {
@@ -53,7 +55,7 @@ class ResourceManager:
         if not self.can_allocate(process):
             raise NoAvaliableResources
 
-        for resource in self._resources_from(process):
+        for resource in self.resources_from(process):
             self.available[resource] -= 1
 
         self.holders.add(process.pid)
@@ -62,20 +64,24 @@ class ResourceManager:
         if process.pid not in self.holders:
             return
 
-        for resource in self._resources_from(process):
+        for resource in self.resources_from(process):
             self.available[resource] += 1
 
         self.holders.discard(process.pid)
 
     def can_allocate(self, process: Process) -> bool:
         """Usado pelo dispatcher antes de fazer alocação de recursos."""
-        for resource in self._resources_from(process):
+        for resource in self.resources_from(process):
             if self.available[resource] == 0:
                 return False
 
         return True
 
-    def _resources_from(self, process: Process) -> list[Resource]:
+    def missing_for(self, process: Process) -> list[Resource]:
+        """Recursos pedidos pelo processo que estão indisponíveis agora."""
+        return [r for r in self.resources_from(process) if self.available[r] == 0]
+
+    def resources_from(self, process: Process) -> list[Resource]:
         requested_resources = []
 
         for resource in Resource:

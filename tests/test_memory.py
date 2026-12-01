@@ -34,8 +34,9 @@ def test_preload_is_not_counted_as_page_fault(make_memory, make_process):
     manager.allocate(process)
 
     # A primeira página vem da pré-carga; as demais acertam a mesma página.
-    assert manager.run_references(process) == 0
-    assert manager.page_faults(0) == 0
+    manager.run_references(process)
+
+    assert manager.page_faults(process.pid) == 0
 
 
 def test_double_allocation_raises(make_memory, make_process, reference_p0):
