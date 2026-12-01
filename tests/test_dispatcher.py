@@ -12,11 +12,7 @@ import pytest
 import dispatcher as dispatcher_module
 from dispatcher import MAX_IDLE_TICKS, Dispatcher
 from filesystem import FileSystem
-<<<<<<< HEAD
 from pseudo_so.memory import MemoryManager
-=======
-from memory import MemoryManager
->>>>>>> 0fe8d8ab5f76bd967c2287bfd8fc6f25a367530f
 from resources import ResourceManager
 from scheduler import Scheduler
 
