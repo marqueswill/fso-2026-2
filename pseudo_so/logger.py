@@ -249,16 +249,21 @@ class EventLogger:
             status = "Sucesso" if result.success else "Falha"
             self._log(f"Operação {numero} => {status}")
             self._log(f"  {result.message}")
+            if result.disk:
+                self._desenha_mapa(result.disk, recuo="  ")
             self._log()
 
     def disk_map(self, blocks):
         self._secao("Mapa de ocupação do disco")
-        borda = "+" + "---+" * len(blocks)
-        self._log(borda)
-        self._log("|" + "".join(f" {b or ' '} |" for b in blocks))
-        self._log(borda)
-        self._log(" " + "".join(f"{i:^4}" for i in range(len(blocks))).rstrip())
+        self._desenha_mapa(blocks)
         self._log()
+
+    def _desenha_mapa(self, blocks, recuo=""):
+        borda = "+" + "---+" * len(blocks)
+        self._log(recuo + borda)
+        self._log(recuo + "|" + "".join(f" {b or ' '} |" for b in blocks))
+        self._log(recuo + borda)
+        self._log(recuo + " " + "".join(f"{i:^4}" for i in range(len(blocks))).rstrip())
 
     def page_faults(self, processes, memory):
         self._secao("Número de Faltas de Páginas por processo")

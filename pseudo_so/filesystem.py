@@ -25,12 +25,13 @@
 # os
 # =================================================================================================
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 @dataclass
 class OperationResult:
     success: bool
     message: str
+    disk: list = field(default_factory=list)  # estado do disco após a operação
 
 class FileSystem:
     def __init__(self, files_path) -> None:
@@ -47,6 +48,7 @@ class FileSystem:
 
         for op in self.operations:
             result = self.execute_operation(op, processes)
+            result.disk = list(self.disk_blocks)
             op_results.append(result)
 
         return op_results
