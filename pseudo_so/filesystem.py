@@ -79,7 +79,7 @@ class FileSystem:
             op_result = self.create_file(file_name, operation["size"])
 
             if op_result == False:
-                message = f'FALHA: Não há espaço necessário para criar o arquivo {file_name}!'
+                message = f'FALHA: O processo {op_pid} não conseguiu criar o arquivo {file_name} por falta de espaço!'
                 return OperationResult(False, message)
             else:
                 self.files.append(file_name)
