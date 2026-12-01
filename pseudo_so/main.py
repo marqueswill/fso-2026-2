@@ -91,12 +91,16 @@ from input_parser import InputError, parse_processes, parse_reference_strings
 from memory import MemoryManager
 from resources import ResourceManager
 from scheduler import Scheduler
+from logger import EventLogger
 
 
 def main(argv):
     if len(argv) != 4:
         program = os.path.basename(argv[0])
-        print(f"uso: python3 {program} processes.txt files.txt string.txt", file=sys.stderr)
+        print(
+            f"uso: python3 {program} processes.txt files.txt string.txt",
+            file=sys.stderr,
+        )
         return 1
 
     processes_path, files_path, strings_path = argv[1:]
@@ -117,7 +121,9 @@ def main(argv):
         resources=ResourceManager(),
         filesystem=file_system,
         scheduler=Scheduler(),
+        logger=EventLogger(),
     )
+
     dispatcher.run()
 
     return 0

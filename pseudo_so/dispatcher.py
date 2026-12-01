@@ -27,6 +27,7 @@ from memory import MemoryManager
 from process import Process
 from resources import ResourceManager
 from scheduler import Scheduler
+from logger import EventLogger
 
 
 class Termination(Enum):
@@ -40,6 +41,7 @@ class RejectionReason(Enum):
 
 
 class Dispatcher:
+
     def __init__(
         self,
         processes: list[Process],
@@ -47,6 +49,7 @@ class Dispatcher:
         resources: ResourceManager,
         filesystem: FileSystem,
         scheduler: Scheduler,
+        logger: EventLogger,
     ):
         self.clock = 0
         self.running_process = None  # processo sendo executado em um dado tick
@@ -62,15 +65,17 @@ class Dispatcher:
         self.resources = resources
         self.filesystem = filesystem
         self.scheduler = scheduler
-        self.filesystem_results = []
+        self.logger = logger
 
     def run(self):
         while not self._all_finished():
+            self.logger.set_tick(self.clock)
+
             self._handle_arrivals()
             self._admit_waiting()
 
             if self._is_stuck():
-                self._print_stuck()
+                self.logger.simulation_stuck()
                 break
 
             self._schedule()
@@ -80,8 +85,10 @@ class Dispatcher:
             self.clock += 1
 
         # assumi que ele vai aplicar operações em batch com todos processos já criados
-        self.filesystem_results = self.filesystem.execute(self.all_processes)
-        self._print_report()
+        self.filesystem.execute(self.all_processes)
+
+        self.logger.page_faults(self.all_processes, self.memory)
+        self.logger.flush()
 
     def _all_finished(self):
         """Verifica se todos processos em process.txt foram finalizados."""
@@ -106,8 +113,9 @@ class Dispatcher:
         """Pede para o schedueler escalonar os processos que chegaram na fila global."""
 
         created = self.scheduler.admit_possible(self._try_reserve)
+
         for p in created:
-            self._print_creation(p)
+            self.logger.process_admitted(p)
 
     def _rejection_reason(self, process: Process) -> RejectionReason | None:
         if process.is_real_time and process.uses_io:
@@ -137,14 +145,14 @@ class Dispatcher:
         reason: RejectionReason | None = None,
     ):
 
-        # if termination == Termination.REJECTED:
-        #     self.scheduler.reject(process)
+        if termination == Termination.REJECTED:
+            self.logger.process_rejected(process, reason)
 
         if termination == Termination.FINISHED:
             self.resources.release(process)
             self.memory.release(process)
+            self.logger.process_finished(process)
 
-        self._print_termination(process, termination, reason)
         self.finished_processes += 1
 
     def _schedule(self):
@@ -153,7 +161,7 @@ class Dispatcher:
 
     def _execute(self):
         if self.running_process is None:
-            print("CPU ociosa.")
+            self.logger.cpu_idle()
             return
 
         running_process = self.running_process
@@ -163,7 +171,7 @@ class Dispatcher:
         if n == 1:
             self.memory.run_references(running_process)
 
-        self._print_execution(running_process, n)
+        self.logger.instruction(running_process, n)
 
         if running_process.is_finished:
             self._finish(running_process, Termination.FINISHED)
@@ -180,52 +188,3 @@ class Dispatcher:
             and len(self.pending_arrivals) == 0  # Não vai chegar mais processo
             and not self._all_finished()  # Ainda há processo não encerrado
         )
-
-    def _print_creation(self, process: Process) -> None:
-        """Mensagem de identificação, impressa quando o
-        processo é admitido/criado."""
-        print("dispatcher =>")
-        print(f"    PID: {process.pid}")
-        print(f"    frames: {process.max_frames}")
-        print(f"    priority: {process.priority}")
-        print(f"    time: {process.cpu_time}")
-        print(f"    pages: {process.pages_allocated}")
-        print(f"    printers: {process.printer}")
-        print(f"    scanners: {process.scanner}")
-        print(f"    modem: {process.modem}")
-        print(f"    sata: {process.sata}")
-        print()
-
-    def _print_execution(self, process: Process, instruction: int) -> None:
-        """Mensagem de execução de uma instrução."""
-        if instruction == 1:
-            print(f"process {process.pid} =>")
-            print(f"P{process.pid} STARTED")
-        print(f"P{process.pid} instruction {instruction}")
-
-    def _print_termination(
-        self,
-        process: Process,
-        termination: Termination,
-        reason: RejectionReason | None = None,
-    ) -> None:
-        """Mensagem de término normal ou de rejeição (com o motivo)."""
-        if termination == Termination.FINISHED:
-            print(f"P{process.pid} return SIGINT")
-            print()
-        else:
-            print(
-                f"[t={self.clock}] P{process.pid} {termination.value}: {reason.value}"
-            )
-            print()
-
-    def _print_stuck(self) -> None:
-        """Aviso de que nenhum processo pode mais progredir."""
-        print(
-            f"[t={self.clock}] nenhum processo pode progredir; encerrando a simulação."
-        )
-
-    def _print_report(self) -> None:
-        """Relatórios finais dos outros módulos."""
-        self.filesystem.print_report(self.filesystem_results)
-        self.memory.print_report(self.all_processes)
