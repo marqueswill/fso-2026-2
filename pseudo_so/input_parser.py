@@ -92,6 +92,14 @@ def _create_process(pid: int, line: str, origin: str) -> Process:
         raise InputError(f"{origin}: tempo de processador deve ser >= 1.")
     if max_frames < 1:
         raise InputError(f"{origin}: conjunto de trabalho deve ser >= 1.")
+    if printer > 2:
+        raise InputError(f"{origin}: requisição de impressora inválida ({printer}).")
+    if scanner > 1:
+        raise InputError(f"{origin}: requisição de scanner inválida ({scanner}).")
+    if modem > 1:
+        raise InputError(f"{origin}: requisição de modem inválida ({modem}).")
+    if sata > 2:
+        raise InputError(f"{origin}: requisição de disco SATA inválida ({sata}).")
 
     return Process(pid=pid, start_time=start_time, priority=priority,
                    cpu_time=cpu_time, max_frames=max_frames,

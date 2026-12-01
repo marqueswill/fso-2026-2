@@ -84,42 +84,42 @@ class FileSystem:
             else:
                 self.files.append(file_name)
                 self.file_owners[file_name] = process.pid
-                message = f'SUCESSO: O arquivo {file_name} foi criado com sucesso.'
+                blocos = [i for i, b in enumerate(self.disk_blocks) if b == file_name]
+                if len(blocos) == 1:
+                    blocos_str = f'bloco {blocos[0]}'
+                else:
+                    iniciais = ", ".join(str(b) for b in blocos[:-1])
+                    blocos_str = f'blocos {iniciais} e {blocos[-1]}'
+                message = f'SUCESSO: O processo {process.pid} criou o arquivo {file_name} ({blocos_str}).'
 
                 return OperationResult(True, message)
             
         elif op_code == 1:
+                if file_name not in self.files:
+                    message = f'FALHA: O processo {process.pid} não pode deletar o arquivo {file_name} porque ele não existe.'
+                    return OperationResult(False, message)
+
                 # Se for processo de tempo real, sem problemas, pode deletar qualquer um.
                 if priority == 0:
-                    op_result = self.delete_file(file_name)
-                    
-                    if op_result == False:
-                        message = f'FALHA: O arquivo {file_name} não pode ser apagado, pois este não existe!'
-                        return OperationResult(False, message)
-                    else:
-                        self.files.remove(file_name)
-                        self.file_owners.pop(file_name, None)
-                        message = f'SUCESSO: O arquivo {file_name} foi deletado com sucesso.'
-                        return OperationResult(True, message)
+                    self.delete_file(file_name)
+                    self.files.remove(file_name)
+                    self.file_owners.pop(file_name, None)
+                    message = f'SUCESSO: O processo {process.pid} deletou o arquivo {file_name}.'
+                    return OperationResult(True, message)
                     
                 # Se for processo de usuário, temos que verificar se ele é o dono do arquivo.
                 else:
                     if self.file_owners.get(file_name) == process.pid:
-                        op_result = self.delete_file(file_name)
-                                            
-                        if op_result == False:
-                            message = f'FALHA: O arquivo {file_name} não pode ser apagado, pois este não existe!'
-                            return OperationResult(False, message)
-                        else:
-                            self.files.remove(file_name)
-                            self.file_owners.pop(file_name)
-                            message = f'SUCESSO: O arquivo {file_name} foi deletado com sucesso.'
-                            return OperationResult(True, message)
+                        self.delete_file(file_name)
+                        self.files.remove(file_name)
+                        self.file_owners.pop(file_name)
+                        message = f'SUCESSO: O processo {process.pid} deletou o arquivo {file_name}.'
+                        return OperationResult(True, message)
                     else:
-                        message = f'FALHA: O processo {process.pid} não tem autorização para deletar o arquivo {file_name}!'
+                        message = f'FALHA: O processo {process.pid} não tem autorização para deletar o arquivo {file_name}.'
                         return OperationResult(False, message)
         else:
-            message = f'FALHA: O opcode {op_code} é inválido.'
+            message = f'FALHA O opcode {op_code} é inválido.'
             return OperationResult(False, message)
 
 
@@ -162,11 +162,14 @@ class FileSystem:
 
         # Abre o arquivo
         with open(files_path, mode="r", encoding="utf-8") as file:
-            for num, line in enumerate(file, start=1):
+            num = 0
+            for line in file:
                 line = line.strip()
 
                 if not line:
                     continue
+                # Contar apenas linhas não vazias
+                num += 1
 
                 # Primeira linha: quantidade de blocos total
                 if (num == 1):
@@ -207,6 +210,9 @@ class FileSystem:
         return disk_blocks
 
     def first_fit(self, needed_blocks) -> bool:
+        # Verifica se o arquivo cabe no disco 
+        if needed_blocks < 1:
+            return [False, None]
         free_segments = 0
         start_seg = 0
         i = 0

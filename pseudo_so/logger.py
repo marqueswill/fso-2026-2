@@ -261,7 +261,7 @@ class EventLogger:
     def _desenha_mapa(self, blocks, recuo=""):
         borda = "+" + "---+" * len(blocks)
         self._log(recuo + borda)
-        self._log(recuo + "|" + "".join(f" {b or ' '} |" for b in blocks))
+        self._log(recuo + "|" + "".join(f" {b if b != 0 else '0'} |" for b in blocks))
         self._log(recuo + borda)
         self._log(recuo + " " + "".join(f"{i:^4}" for i in range(len(blocks))).rstrip())
 

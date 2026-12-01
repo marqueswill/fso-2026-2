@@ -54,6 +54,7 @@ class Dispatcher:
         self.clock = 0
         self.running_process = None  # processo sendo executado em um dado tick
         self.finished_processes = 0
+        self.rejected_pids: set[int] = set()
 
         self.all_processes = processes
 
@@ -84,8 +85,11 @@ class Dispatcher:
 
             self.clock += 1
 
-        # assumi que ele vai aplicar operações em batch com todos processos já criados
-        results = self.filesystem.execute(self.all_processes)
+        # executa operações de arquivo apenas para processos válidos (não rejeitados)
+        valid_processes = [
+            p for p in self.all_processes if p.pid not in self.rejected_pids
+        ]
+        results = self.filesystem.execute(valid_processes)
         self.logger.file_operations(results)
 
         self.logger.final_state(
@@ -123,9 +127,9 @@ class Dispatcher:
         # Quem ficou na fila global sem nem tentar reservar está atrás de um bloqueado
         # da mesma classe (FIFO estrito na admissão).
         for p in self.scheduler.waiting():
-            if p.state == ProcessState.NEW:
+            if p.state != ProcessState.BLOCKED:
                 self.logger.process_blocked(
-                    p, "processo criado e ainda não processo pelo dispatcher."
+                    p, "aguardando processo anterior da mesma classe na fila global"
                 )
 
         for p in created:
@@ -166,6 +170,7 @@ class Dispatcher:
     ):
 
         if termination == Termination.REJECTED:
+            self.rejected_pids.add(process.pid)
             self.logger.process_rejected(process, reason)
 
         if termination == Termination.FINISHED:

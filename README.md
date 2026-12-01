@@ -38,7 +38,7 @@ Ative o venv
 source .venv/bin/activate
 ```
 
-Instale as dependência
+Instale as dependências
 
 ```
 pip install -r requirements.txt

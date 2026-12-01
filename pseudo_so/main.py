@@ -107,6 +107,11 @@ def main(argv):
     try:
         processes = parse_processes(processes_path)
         reference_strings = parse_reference_strings(strings_path)
+        if len(reference_strings) != len(processes):
+            raise InputError(
+                f"{strings_path}: esperadas {len(processes)} strings de referência "
+                f"(uma por processo), encontradas {len(reference_strings)}."
+            )
         file_system = FileSystem(files_path)
     except OSError as e:
         print(f"erro ao ler arquivo de entrada: {e}", file=sys.stderr)
