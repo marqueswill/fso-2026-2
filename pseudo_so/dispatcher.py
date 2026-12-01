@@ -85,11 +85,13 @@ class Dispatcher:
             self.clock += 1
 
         # assumi que ele vai aplicar operações em batch com todos processos já criados
-        self.filesystem.execute(self.all_processes)
+        results = self.filesystem.execute(self.all_processes)
 
         self.logger.final_state(
             self.all_processes, self.memory, self.resources, self.scheduler
         )
+#         self.logger.file_operations(results)
+#         self.logger.disk_map(self.filesystem.disk_blocks)
         self.logger.page_faults(self.all_processes, self.memory)
         self.logger.flush()
 

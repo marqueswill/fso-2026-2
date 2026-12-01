@@ -107,6 +107,7 @@ def main(argv):
     try:
         processes = parse_processes(processes_path)
         reference_strings = parse_reference_strings(strings_path)
+        file_system = FileSystem(files_path)
     except OSError as e:
         print(f"erro ao ler arquivo de entrada: {e}", file=sys.stderr)
         return 1
@@ -118,7 +119,7 @@ def main(argv):
         processes=processes,
         memory=MemoryManager(reference_strings),
         resources=ResourceManager(),
-        filesystem=FileSystem(files_path),
+        filesystem=file_system,
         scheduler=Scheduler(),
         logger=EventLogger(),
     )

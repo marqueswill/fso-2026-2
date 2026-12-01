@@ -112,4 +112,3 @@ def _parse_fields(line: str, origin: str) -> list[int]:
     if any(value < 0 for value in values):
         raise InputError(f"{origin}: valores não podem ser negativos.")
     return values
-    
