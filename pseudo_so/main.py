@@ -85,11 +85,11 @@
 import os
 import sys
 
-from dispatcher import Dispatcher
+from pseudo_so.dispatcher_old import Dispatcher
 from filesystem import FileSystem
 from input_parser import InputError, parse_processes, parse_reference_strings
-from memory import MemoryManager
-from resources import ResourceManager
+from pseudo_so.memory_old import MemoryManager
+from pseudo_so.resources_old import ResourceManager
 from scheduler import Scheduler
 
 
