@@ -22,7 +22,7 @@ python3 main.py <filepath>.txt <filepath>.txt <filepath>.txt
 Exemplo:
 
 ```
-python3 main.py inputs/processes.txt inputs/files.txt inputs/string.txt
+python3 pseudo_so/main.py inputs/processes.txt inputs/files.txt inputs/string.txt
 ```
 
 ## Desenvolvimento

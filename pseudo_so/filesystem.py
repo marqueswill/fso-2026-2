@@ -25,14 +25,6 @@
 # os
 # =================================================================================================
 
-
-# return Process(pid=pid, start_time=start_time, priority=priority,
-#                    cpu_time=cpu_time, max_frames=max_frames,
-#                    printer=bool(printer), scanner=bool(scanner),
-#                    modem=bool(modem), sata=bool(sata))
-
-# Preciso fazer o parser do arquivo.txt? -> SIM
-
 from dataclasses import dataclass
 
 @dataclass
@@ -49,7 +41,6 @@ class FileSystem:
         self.total_blocks = structure["num_blocks"]
         self.disk_blocks = self.populate_disk_blocks(data_segments)
         self.operations = structure["operations"]
-
 
     def execute(self, processes):
         op_results = []
@@ -236,3 +227,14 @@ class FileSystem:
             i += 1
 
         return [False, None]
+
+    def print_report(self, results):
+        print("Sistema de arquivos =>")
+
+        for number, result in enumerate(results, start=1):
+            status = "Sucesso" if result.success else "Falha"
+            print(f"\nOperação {number} => {status}")
+            print(result.message)
+
+        print("\nMapa de ocupação do disco:")
+        print(" ".join(str(block) for block in self.disk_blocks))
