@@ -79,10 +79,7 @@ class Dispatcher:
                 break
 
             self._schedule()
-
-            promoted_processes = self.scheduler.apply_aging()
-            self.logger.process_aged(promoted_processes)
-
+            self.logger.process_aged(self.scheduler.apply_aging())
             self._execute()
 
             self.clock += 1
@@ -90,6 +87,9 @@ class Dispatcher:
         # assumi que ele vai aplicar operações em batch com todos processos já criados
         self.filesystem.execute(self.all_processes)
 
+        self.logger.final_state(
+            self.all_processes, self.memory, self.resources, self.scheduler
+        )
         self.logger.page_faults(self.all_processes, self.memory)
         self.logger.flush()
 
@@ -171,10 +171,8 @@ class Dispatcher:
             frames = self.memory.frames_of(process.pid)
             resources = self.resources.resources_from(process)
             faults = self.memory.page_faults(process.pid)
-            
             self.resources.release(process)
             self.memory.release(process)
-            
             self.logger.process_finished(process, frames, resources, faults)
 
         self.finished_processes += 1
@@ -197,6 +195,7 @@ class Dispatcher:
         if n == 1:
             # mesma semântica de memory.run_references, referência a referência
             results = self.memory.run_references(running_process)
+
             self.logger.page_references(running_process, results)
 
         if running_process.is_finished:
