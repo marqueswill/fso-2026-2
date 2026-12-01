@@ -17,10 +17,10 @@ REAL_TIME_PRIORITY = 0
 LOWEST_USER_PRIORITY = 3
 
 class ProcessState(Enum):
+    NEW = "new"  # na fila mas sendo bloqueado
     BLOCKED = "blocked"  # na fila mas sendo bloqueado
     READY = "ready"  # na fila e pronto pra ser processado
     RUNNING = "running"  # está sendo processado
-
 
 @dataclass
 class Process:

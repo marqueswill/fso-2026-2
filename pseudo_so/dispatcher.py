@@ -24,7 +24,7 @@ from enum import Enum
 
 from filesystem import FileSystem
 from memory import MemoryManager
-from process import Process
+from process import Process, ProcessState
 from resources import ResourceManager
 from scheduler import Scheduler
 from logger import EventLogger
@@ -79,7 +79,10 @@ class Dispatcher:
                 break
 
             self._schedule()
-            self.scheduler.apply_aging()
+
+            promoted_processes = self.scheduler.apply_aging()
+            self.logger.process_aged(promoted_processes)
+
             self._execute()
 
             self.clock += 1
@@ -100,6 +103,7 @@ class Dispatcher:
             self.pending_arrivals and self.pending_arrivals[0].start_time <= self.clock
         ):
             p = self.pending_arrivals.popleft()
+            self.logger.process_arrived(p)
 
             # Verifica se o processo é válido e pode entrar na fila global
             rejection_reason = self._rejection_reason(p)
@@ -114,8 +118,21 @@ class Dispatcher:
 
         created = self.scheduler.admit_possible(self._try_reserve)
 
+        # Quem ficou na fila global sem nem tentar reservar está atrás de um bloqueado
+        # da mesma classe (FIFO estrito na admissão).
+        for p in self.scheduler.waiting():
+            if p.state == ProcessState.NEW:
+                self.logger.process_blocked(
+                    p, "processo criado e ainda não processo pelo dispatcher."
+                )
+
         for p in created:
-            self.logger.process_admitted(p)
+            self.logger.process_admitted(
+                p,
+                frames=self.memory.frames_of(p.pid),
+                resources=self.resources.resources_from(p),
+                queue=self._queue_name(p),
+            )
 
     def _rejection_reason(self, process: Process) -> RejectionReason | None:
         if process.is_real_time and process.uses_io:
@@ -131,6 +148,7 @@ class Dispatcher:
         if not (
             self.memory.can_allocate(process) and self.resources.can_allocate(process)
         ):
+            self.logger.process_blocked(process, self._block_reason(process))
             return False
 
         self.memory.allocate(process)
@@ -149,9 +167,15 @@ class Dispatcher:
             self.logger.process_rejected(process, reason)
 
         if termination == Termination.FINISHED:
+            # captura o que o processo tinha antes de devolver, para o log
+            frames = self.memory.frames_of(process.pid)
+            resources = self.resources.resources_from(process)
+            faults = self.memory.page_faults(process.pid)
+            
             self.resources.release(process)
             self.memory.release(process)
-            self.logger.process_finished(process)
+            
+            self.logger.process_finished(process, frames, resources, faults)
 
         self.finished_processes += 1
 
@@ -165,20 +189,45 @@ class Dispatcher:
             return
 
         running_process = self.running_process
+        queue = self._queue_name(running_process)  # fila de onde saiu
 
         n = running_process.execute_instruction()
+        self.logger.instruction(running_process, n, queue)
 
         if n == 1:
-            self.memory.run_references(running_process)
-
-        self.logger.instruction(running_process, n)
+            # mesma semântica de memory.run_references, referência a referência
+            results = self.memory.run_references(running_process)
+            self.logger.page_references(running_process, results)
 
         if running_process.is_finished:
             self._finish(running_process, Termination.FINISHED)
         else:
+            old_priority = running_process.current_priority
             self.scheduler.return_process(running_process)
+            self.logger.process_returned(
+                running_process, old_priority, self._queue_name(running_process)
+            )
 
         self.running_process = None
+
+    def _queue_name(self, process: Process) -> str:
+        """Nome da fila de prontos correspondente à prioridade atual do processo."""
+        if process.is_real_time:
+            return "fila de tempo real"
+        return f"fila de usuário {process.current_priority}"
+
+    def _block_reason(self, process: Process) -> str:
+        """Explica por que o processo não pôde ser admitido agora."""
+        reasons = []
+        if not self.memory.can_allocate(process):
+            free = self.memory.free_frames(process.is_real_time)
+            reasons.append(
+                f"memória ({free} frames livres, precisa de {process.max_frames})"
+            )
+        missing = self.resources.missing_for(process)
+        if missing:
+            reasons.append("E/S ocupada: " + ", ".join(r.value for r in missing))
+        return "; ".join(reasons) or "aguardando a vez na fila"
 
     def _is_stuck(self) -> bool:
         """Lógica para verificar se a simulação travou. Em teoria, isso só deve ocorrer por conta de algum bug."""

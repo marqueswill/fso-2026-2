@@ -31,6 +31,8 @@
 #     estejam livres, e vice-versa.
 # =================================================================================================
 
+from dataclasses import dataclass
+
 from process import Process
 
 TOTAL_FRAMES = 20
@@ -41,6 +43,16 @@ PRE_LOAD_PAGES = 1
 
 class MemoryError(Exception):
     """Uso incorreto do gerenciador de memória."""
+
+
+@dataclass(frozen=True)
+class ReferenceResult:
+    """O que aconteceu em uma referência de página (hit or miss)."""
+
+    page: int
+    fault: bool
+    frame: int
+    victim: int | None = None  # página substituída pelo LRU, se houve
 
 
 class Frame:
@@ -248,7 +260,7 @@ class MemoryManager:
         """Carrega a primeira página referenciada sem contabilizar falta."""
         if PRE_LOAD_PAGES < 1:
             return
-        references = self._references_of(process.pid)
+        references = self.references_of(process.pid)
         if not references:
             return
 
@@ -282,8 +294,9 @@ class MemoryManager:
     # Simulação da execução
     # ----------------------------------------------------------------------
 
-    def _references_of(self, pid: int) -> list[int]:
+    def references_of(self, pid: int) -> list[int]:
         """Devolve a string de referência de um processo já normalizada em inteiros."""
+
         if pid >= len(self._reference_strings):
             return []
         raw = self._reference_strings[pid]
@@ -291,16 +304,25 @@ class MemoryManager:
             return [int(value) for value in raw.split(",") if value.strip()]
         return [int(value) for value in raw]
 
-    def reference(self, process: Process, page: int) -> bool:
+    def frames_of(self, pid: int) -> list[Frame]:
+        """Retorna os frames reservados por um processo, em ordem de índice."""
+        return [frame for frame in self._frames if frame.pid == pid]
+
+    @property
+    def frames(self) -> list[Frame]:
+        """Todos os frames da memória física, ordenados pelo índice."""
+        return list(self._frames)
+
+    def access(self, process: Process, page: int) -> ReferenceResult:
         """
-        Processa uma referência de página.
+        Processa uma referência de página e retorna um resumo do que aconteceu.
 
         Args:
             process (Process): processo que está executando.
             page (int): página referenciada.
 
         Returns:
-            bool: True se houve falta de página, False se foi um acerto.
+            ReferenceResult: acerto ou falta, frame usado e página vítima (se houve).
 
         Raises:
             MemoryError: se o processo não estiver alocado.
@@ -309,12 +331,12 @@ class MemoryManager:
         if table is None:
             raise MemoryError(f"P{process.pid} não está alocado na memória.")
 
-        # Acerto: a página já está na memória.
+        # Hit -> a página já está na memória.
         if page in table.frames:
             table.touch(page)
-            return False
+            return ReferenceResult(page, False, table.frames[page].index)
 
-        # Falta de página.
+        # Miss -> Falta de página.
         table.faults += 1
         self._faults[process.pid] = table.faults
 
@@ -327,33 +349,31 @@ class MemoryManager:
             None,
         )
 
+        victim_page = None
+
         if reserved is not None and not table.is_full:
-            reserved.assign(process.pid, page)
-            table.bind(page, reserved)
+            frame = reserved
         else:
             victim_page = table.victim()
             frame = table.unbind(victim_page)
-            frame.assign(process.pid, page)
-            table.bind(page, frame)
+        frame.assign(process.pid, page)
+
+        table.bind(page, frame)
 
         process.pages_allocated = table.size
-        return True
 
-    def run_references(self, process: Process) -> int:
-        """
-        Percorre a string de referência completa do processo.
+        return ReferenceResult(page, True, frame.index, victim_page)
 
-        Args:
-            process (Process): processo que está executando.
+    def reference(self, process, page) -> bool:
+        return self.access(process, page).fault
 
-        Returns:
-            int: total de faltas de página do processo até aqui.
-        """
+    def run_references(self, process: Process) -> list[ReferenceResult]:
+        """Percorre a string de referência e devolve o resultado de cada acesso."""
+
         if process.pid not in self._tables:
-            return self.page_faults(process.pid)
-        for page in self._references_of(process.pid):
-            self.reference(process, page)
-        return self._tables[process.pid].faults
+            return []
+
+        return [self.access(process, page) for page in self.references_of(process.pid)]
 
     # ----------------------------------------------------------------------
     # Relatórios
