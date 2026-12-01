@@ -68,6 +68,10 @@ class EventLogger:
 
     def process_admitted(self, process, frames, resources, queue):
         self._hist(process)["admissao"] = self.clock
+        self._hist(process)["frames_iniciais"] = {
+            f.index: (f.page if f.page is not None and f.page >= 0 else None)
+            for f in frames
+        }
         self.motivo_bloqueio.pop(process.pid, None)
 
         self._evento(
@@ -109,6 +113,7 @@ class EventLogger:
     def page_references(self, process, results):
         if not results:
             return
+        self._hist(process)["referencias"].extend(results)
         faltas = sum(1 for r in results if r.fault)
         acertos = len(results) - faltas
         self._evento(
@@ -161,7 +166,6 @@ class EventLogger:
     # ---------- relatórios finais ----------
 
     def final_state(self, processes, memory, resources, scheduler):
-        self._resumo_processos(processes, memory)
         self._estado_modulos(memory, resources, scheduler)
 
     def _resumo_processos(self, processes, memory):
@@ -200,6 +204,41 @@ class EventLogger:
                 f"{memory.page_faults(p.pid):>6}  {situacao}"
             )
         self._log()
+
+    def _tabelas_lru(self, processes):
+        # uma coluna por referência, uma linha por frame do processo; '*' marca falta
+        com_refs = [p for p in processes if self._hist(p)["referencias"]]
+        if not com_refs:
+            return
+        self._secao("Substituição de páginas (LRU local)")
+
+        for p in com_refs:
+            h = self._hist(p)
+            refs = h["referencias"]
+            frames = dict(h["frames_iniciais"])
+            colunas = []
+            for r in refs:
+                frames[r.frame] = r.page
+                colunas.append(dict(frames))
+
+            w = max(2, max(len(str(r.page)) for r in refs))
+
+            def cel(v):
+                return f"{'.' if v is None else v:>{w}}"
+
+            faltas = sum(1 for r in refs if r.fault)
+            self._log(
+                f"P{p.pid} ({plural(len(frames), 'frame', 'frames')}, "
+                f"{plural(faltas, 'falta', 'faltas')})"
+            )
+            self._log("ref      " + " ".join(cel(r.page) for r in refs))
+            for i in sorted(frames):
+                self._log(f"fr {i:02d}    " + " ".join(cel(c.get(i)) for c in colunas))
+            self._log(
+                "falta    "
+                + " ".join(cel("*" if r.fault else " ") for r in refs).rstrip()
+            )
+            self._log()
 
     def _estado_modulos(self, memory, resources, scheduler):
         # uma linha por módulo se estiver tudo limpo; detalhe só do que ficou preso
@@ -266,12 +305,17 @@ class EventLogger:
         self._log(recuo + " " + "".join(f"{i:^4}" for i in range(len(blocks))).rstrip())
 
     def page_faults(self, processes, memory):
+
         self._secao("Número de Faltas de Páginas por processo")
+        self._resumo_processos(processes, memory)
+
         for process in processes:
             n = memory.page_faults(process.pid)
             texto = "falta de página" if n == 1 else "faltas de páginas"
             self._log(f"P{process.pid} = {n} {texto}")
         self._log()
+
+        self._tabelas_lru(processes)
 
     # ---------- auxiliares ----------
 
@@ -285,6 +329,8 @@ class EventLogger:
                 "rejeitado": None,
                 "preempcoes": 0,
                 "promocoes": 0,
+                "frames_iniciais": {},  # frame -> página na admissão (None = vazio)
+                "referencias": [],  # ReferenceResult de cada acesso, em ordem
             }
         return self.historico[process.pid]
 
