@@ -33,18 +33,21 @@
 
 # Preciso fazer o parser do arquivo.txt? -> SIM
 
+from dataclasses import dataclass
+
+@dataclass
 class OperationResult:
-        success: bool
-        message: str
+    success: bool
+    message: str
 
 class FileSystem:
-
     def __init__(self, files_path) -> None:
         structure, data_segments = self.parse_files(files_path)
 
+        self.files = []
+        self.file_owners = {}
         self.total_blocks = structure["num_blocks"]
         self.disk_blocks = self.populate_disk_blocks(data_segments)
-        self.file_owners = []
         self.operations = structure["operations"]
 
 
@@ -59,71 +62,80 @@ class FileSystem:
 
     def execute_operation(self, operation, processes):
         process = None
+        op_pid = operation["pid"]
+        file_name = operation["name"]
+        op_code = operation["op"]
 
         for proc in processes:
-            if proc.pid == operation.pid:
+            if proc.pid == op_pid:
                 process = proc
 
         # Se não encontrou o processo retorna False
         if not process:
-            message = f"FALHA: O processo {operation.pid} não existe, portanto a operação {operation} não pode ser executada."
-            return [False, message] 
+            message = f'FALHA: O processo {op_pid} não existe, portanto a operação {operation} não pode ser executada.'
+            return OperationResult(False, message)
         else:
             priority = process.priority
 
         # Criar arquivo
-        if operation.op == 0:
-            op_result = self.create_file(operation.name, operation.size)
+        if op_code == 0:
+            if file_name in self.files:
+                message = f'FALHA: O arquivo {file_name} já existe.'
+                return OperationResult(False, message)
+            
+            op_result = self.create_file(file_name, operation["size"])
 
             if op_result == False:
-                message = f"FALHA: Não há espaço necessário para criar o arquivo {operation.name}!"
-                return [False, message]
+                message = f'FALHA: Não há espaço necessário para criar o arquivo {file_name}!'
+                return OperationResult(False, message)
             else:
-                message = f"SUCESSO: O arquivo {operation.name} foi criado com sucesso."
+                self.files.append(file_name)
+                self.file_owners[file_name] = process.pid
+                message = f'SUCESSO: O arquivo {file_name} foi criado com sucesso.'
 
-                if not process.pid in self.file_owners.keys():
-                    self.file_owners[process.pid] = []
-
-                self.file_owners.append(operation.name)
-
-                return [True, message]
+                return OperationResult(True, message)
             
-        else:
-            # Deletar arquivo
-            if operation.op == 1:
+        elif op_code == 1:
                 # Se for processo de tempo real, sem problemas, pode deletar qualquer um.
-                if priority == 1:
-                    op_result = self.delete_file(operation.name)
+                if priority == 0:
+                    op_result = self.delete_file(file_name)
                     
                     if op_result == False:
-                        message = f"FALHA: O arquivo {operation.name} não pode ser apagado, pois este não existe!"
-                        return [False, message]
+                        message = f'FALHA: O arquivo {file_name} não pode ser apagado, pois este não existe!'
+                        return OperationResult(False, message)
                     else:
-                        message = f"SUCESSO: O arquivo {operation.name} foi deletado com sucesso."
-                        return [True, message]
+                        self.files.remove(file_name)
+                        self.file_owners.pop(file_name, None)
+                        message = f'SUCESSO: O arquivo {file_name} foi deletado com sucesso.'
+                        return OperationResult(True, message)
                     
                 # Se for processo de usuário, temos que verificar se ele é o dono do arquivo.
                 else:
-                    if process.pid in self.file_owners.keys() and operation.name in self.file_owners[process.pid]:
-                        op_result = self.delete_file(operation.name)
+                    if self.file_owners.get(file_name) == process.pid:
+                        op_result = self.delete_file(file_name)
                                             
                         if op_result == False:
-                            message = f"FALHA: O arquivo {operation.name} não pode ser apagado, pois este não existe!"
-                            return [False, message]
+                            message = f'FALHA: O arquivo {file_name} não pode ser apagado, pois este não existe!'
+                            return OperationResult(False, message)
                         else:
-                            message = f"SUCESSO: O arquivo {operation.name} foi deletado com sucesso."
-                            return [True, message]
+                            self.files.remove(file_name)
+                            self.file_owners.pop(file_name)
+                            message = f'SUCESSO: O arquivo {file_name} foi deletado com sucesso.'
+                            return OperationResult(True, message)
                     else:
-                        message = f"FALHA: O processo {process.pid} não tem autorização para deletar o arquivo {operation.name}!"
-                        return [False, message]
+                        message = f'FALHA: O processo {process.pid} não tem autorização para deletar o arquivo {file_name}!'
+                        return OperationResult(False, message)
+        else:
+            message = f'FALHA: O opcode {op_code} é inválido.'
+            return OperationResult(False, message)
 
 
 
     def create_file(self, name, size):
         # Se couber, cria e retorna True
-        init_idx = self.first_fit(size)
-        if init_idx:
-            for i in range(init_idx, size):
+        res, init_idx = self.first_fit(size)
+        if res:
+            for i in range(init_idx, size + init_idx):
                 self.disk_blocks[i] = name
             return True
         else:
@@ -150,7 +162,7 @@ class FileSystem:
         if found:
             return True
 
-    def parse_files(files_path):
+    def parse_files(self, files_path):
         structures = {"num_blocks": 0, "file_owners": [], "operations": []}
         allocated_blocks = 0
         data_segments = {}
@@ -193,13 +205,13 @@ class FileSystem:
         disk_blocks = [0 for x in range(n_blocks)]
 
         for file_name in segments.keys():
-            print(file_name)
+            self.files.append(file_name)
             start = segments[file_name][0]
             size = segments[file_name][1]
             for i in range(size):
                 disk_blocks[start + i] = file_name
 
-        self.blocks = disk_blocks
+        return disk_blocks
 
     def first_fit(self, needed_blocks) -> bool:
         free_segments = 0
@@ -207,7 +219,7 @@ class FileSystem:
         i = 0
         in_sequence = False
 
-        for block in self.blocks:
+        for block in self.disk_blocks:
             if block == 0:
                 free_segments += 1
 
@@ -216,11 +228,11 @@ class FileSystem:
                     start_seg = i
 
                 if free_segments >= needed_blocks:
-                    return start_seg
+                    return [True, start_seg]
             else:
                 in_sequence = False
                 free_segments = 0
             
             i += 1
 
-        return False
+        return [False, None]
