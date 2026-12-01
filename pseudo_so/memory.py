@@ -91,7 +91,7 @@ class Frame:
 class PageTable:
     """Tabela de páginas de um único processo, com ordem de recência."""
 
-    __slots__ = ("pid", "capacity", "recency", "frames", "faults")
+    __slots__ = ("pid", "capacity", "recency", "frames", "faults", "consumidas")
 
     def __init__(self, pid: int, capacity: int) -> None:
         """
@@ -106,6 +106,7 @@ class PageTable:
         self.recency: list[int] = []  # índice 0 = menos recentemente usada
         self.frames: dict[int, Frame] = {}
         self.faults = 0
+        self.consumidas = 0  # referências da string já processadas
 
     @property
     def is_full(self) -> bool:
@@ -375,3 +376,61 @@ class MemoryManager:
             prefix = "RT " if frame.is_real_time else "USR"
             lines.append(f"  {prefix} {frame}")
         return "\n".join(lines)
+    
+    def pending_references(self, process: Process) -> int:
+        """
+        Quantas referências da string ainda não foram processadas.
+
+        Args:
+            process (Process): processo consultado.
+
+        Returns:
+            int: referências pendentes; zero se o processo não está alocado.
+        """
+        table = self._tables.get(process.pid)
+        if table is None:
+            return 0
+        return len(self._references_of(process.pid)) - table.consumidas
+
+    def reference_slice(self, process: Process, quantidade: int) -> int:
+        """
+        Processa um trecho da string de referência.
+
+        A ordem das referências é preservada, então o total de faltas não muda em relação
+        a processar a string inteira de uma vez.
+
+        Args:
+            process (Process): processo que está executando.
+            quantidade (int): quantas referências consumir neste passo.
+
+        Returns:
+            int: quantidade efetivamente consumida.
+        """
+        table = self._tables.get(process.pid)
+        if table is None:
+            return 0
+        referencias = self._references_of(process.pid)
+        inicio = table.consumidas
+        fim = min(inicio + max(0, quantidade), len(referencias))
+        for pagina in referencias[inicio:fim]:
+            self.reference(process, pagina)
+        table.consumidas = fim
+        return fim - inicio
+
+    def frames_overview(self) -> str:
+        """Linha compacta com a ocupação real das duas partições."""
+        linhas = []
+        for tempo_real, rotulo, total in (
+            (True, "RT ", REAL_TIME_FRAMES),
+            (False, "USR", USER_FRAMES),
+        ):
+            frames = self._partition(tempo_real)
+            ocupados = [
+                f"{frame.index:02d}→P{frame.pid}:p{frame.page}"
+                for frame in frames
+                if not frame.is_free
+            ]
+            livres = sum(1 for frame in frames if frame.is_free)
+            detalhe = " ".join(ocupados) if ocupados else "nenhum frame ocupado"
+            linhas.append(f"  {rotulo} livres {livres}/{total} | {detalhe}")
+        return "\n".join(linhas)

@@ -1,18 +1,17 @@
 """Testes do módulo de arquivos (filesystem.py).
 
-Estrutura pronta para acompanhar a implementação. Os testes marcados com
-xfail dependem do FileSystem estar implementado: remova o marcador conforme
-cada um começar a passar.
+Cobrem a leitura do arquivo de disco, a alocação contígua first-fit, as
+permissões de remoção e o mapa de ocupação.
 
-Contrato esperado da implementação:
+Contrato da implementação:
 
-    FileSystem(files_path)          # lê o arquivo de disco no construtor
+    FileSystem(files_path)          # lê o disco no construtor
     FileSystem.execute(processes)   # aplica as operações e imprime o relatório
 
-Estado interno sugerido, usado por alguns testes:
+Estado interno:
     total_blocks: int               # quantidade total de blocos do disco
     blocks: list[str | None]        # ocupante de cada bloco, None quando livre
-    files: dict[str, dict]          # nome -> {start, blocks, creator}
+    files: dict[str, FileEntry]     # FileEntry tem .name, .start, .blocks, .creator
 
 Regras da especificação:
     - Alocação contígua, estratégia first-fit a partir do bloco 0.
@@ -23,8 +22,6 @@ Regras da especificação:
     - Processo inexistente gera mensagem, não exceção.
     - Ao final, imprimir o mapa de ocupação com 0 nos blocos livres.
 """
-
-import pytest
 
 # Arquivo de disco do exemplo da especificação, com as operações no fim.
 DISCO_EXEMPLO = """10
@@ -52,8 +49,7 @@ def _mapa(output: str) -> list[str]:
 # Leitura do arquivo de disco
 # ----------------------------------------------------------------------
 
-@pytest.mark.xfail(reason="aguarda implementação do FileSystem")
-def test_le_quantidade_total_de_blocos(disk_file, make_process):
+def test_le_quantidade_total_de_blocos(disk_file):
     from filesystem import FileSystem
 
     sistema = FileSystem(disk_file(DISCO_EXEMPLO))
@@ -61,8 +57,7 @@ def test_le_quantidade_total_de_blocos(disk_file, make_process):
     assert sistema.total_blocks == 10
 
 
-@pytest.mark.xfail(reason="aguarda implementação do FileSystem")
-def test_carrega_arquivos_ja_gravados(disk_file, make_process):
+def test_carrega_arquivos_ja_gravados(disk_file):
     from filesystem import FileSystem
 
     sistema = FileSystem(disk_file(DISCO_EXEMPLO))
@@ -74,7 +69,6 @@ def test_carrega_arquivos_ja_gravados(disk_file, make_process):
     assert sistema.blocks[5] == "Z"
 
 
-@pytest.mark.xfail(reason="aguarda implementação do FileSystem")
 def test_blocos_livres_comecam_como_none(disk_file):
     from filesystem import FileSystem
 
@@ -87,11 +81,33 @@ def test_blocos_livres_comecam_como_none(disk_file):
     assert sistema.blocks[9] is None
 
 
+def test_arquivos_carregados_nao_tem_criador(disk_file):
+    """Arquivos vindos do arquivo de entrada não foram criados por nenhum processo."""
+    from filesystem import FileSystem
+
+    sistema = FileSystem(disk_file(DISCO_EXEMPLO))
+
+    assert sistema.files["X"].creator is None
+    assert sistema.files["Y"].creator is None
+    assert sistema.files["Z"].creator is None
+
+
+def test_le_as_operacoes_do_arquivo(disk_file):
+    from filesystem import FileSystem
+
+    sistema = FileSystem(disk_file(DISCO_EXEMPLO))
+
+    assert len(sistema.operations) == 5
+    assert sistema.operations[0].pid == 0
+    assert sistema.operations[0].code == 0
+    assert sistema.operations[0].name == "A"
+    assert sistema.operations[0].blocks == 5
+
+
 # ----------------------------------------------------------------------
 # Criação de arquivos: alocação contígua com first-fit
 # ----------------------------------------------------------------------
 
-@pytest.mark.xfail(reason="aguarda implementação do FileSystem")
 def test_cria_arquivo_em_bloco_livre(disk_file, make_process, capsys):
     from filesystem import FileSystem
 
@@ -105,7 +121,6 @@ def test_cria_arquivo_em_bloco_livre(disk_file, make_process, capsys):
     assert _mapa(saida) == ["A", "A", "A", "0", "0", "0", "0", "0", "0", "0"]
 
 
-@pytest.mark.xfail(reason="aguarda implementação do FileSystem")
 def test_first_fit_escolhe_o_primeiro_buraco_suficiente(disk_file, make_process):
     from filesystem import FileSystem
 
@@ -114,10 +129,11 @@ def test_first_fit_escolhe_o_primeiro_buraco_suficiente(disk_file, make_process)
     sistema = FileSystem(disk_file(entrada))
     sistema.execute([make_process(pid=0, priority=1)])
 
-    assert sistema.files["B"]["start"] == 2
+    assert sistema.files["B"].start == 2
+    assert sistema.files["B"].blocks == 2
+    assert sistema.files["B"].creator == 0
 
 
-@pytest.mark.xfail(reason="aguarda implementação do FileSystem")
 def test_first_fit_nao_quebra_arquivo_em_blocos_espalhados(disk_file, make_process, capsys):
     from filesystem import FileSystem
 
@@ -131,7 +147,6 @@ def test_first_fit_nao_quebra_arquivo_em_blocos_espalhados(disk_file, make_proce
     assert "F" not in sistema.files
 
 
-@pytest.mark.xfail(reason="aguarda implementação do FileSystem")
 def test_criacao_falha_quando_pede_mais_blocos_que_o_disco(disk_file, make_process, capsys):
     from filesystem import FileSystem
 
@@ -144,11 +159,22 @@ def test_criacao_falha_quando_pede_mais_blocos_que_o_disco(disk_file, make_proce
     assert "falta de espaço" in saida
 
 
+def test_criacao_falha_com_nome_repetido(disk_file, make_process, capsys):
+    from filesystem import FileSystem
+
+    entrada = "10\n1\nA, 0, 2\n0, 0, A, 2\n"
+    sistema = FileSystem(disk_file(entrada))
+    sistema.execute([make_process(pid=0, priority=1)])
+
+    saida = capsys.readouterr().out
+    assert "Falha" in saida
+    assert "já existe" in saida
+
+
 # ----------------------------------------------------------------------
 # Remoção e regras de permissão
 # ----------------------------------------------------------------------
 
-@pytest.mark.xfail(reason="aguarda implementação do FileSystem")
 def test_usuario_deleta_arquivo_que_criou(disk_file, make_process, capsys):
     from filesystem import FileSystem
 
@@ -162,7 +188,6 @@ def test_usuario_deleta_arquivo_que_criou(disk_file, make_process, capsys):
     assert _mapa(saida) == ["0"] * 10
 
 
-@pytest.mark.xfail(reason="aguarda implementação do FileSystem")
 def test_usuario_nao_deleta_arquivo_de_outro(disk_file, make_process, capsys):
     from filesystem import FileSystem
 
@@ -176,7 +201,6 @@ def test_usuario_nao_deleta_arquivo_de_outro(disk_file, make_process, capsys):
     assert "A" in sistema.files
 
 
-@pytest.mark.xfail(reason="aguarda implementação do FileSystem")
 def test_tempo_real_deleta_arquivo_de_outro(disk_file, make_process, capsys):
     from filesystem import FileSystem
 
@@ -190,7 +214,18 @@ def test_tempo_real_deleta_arquivo_de_outro(disk_file, make_process, capsys):
     assert "deletou" in saida
 
 
-@pytest.mark.xfail(reason="aguarda implementação do FileSystem")
+def test_tempo_real_deleta_arquivo_herdado_do_disco(disk_file, make_process, capsys):
+    """Arquivos carregados do disco não têm criador, então só tempo real remove."""
+    from filesystem import FileSystem
+
+    entrada = "10\n1\nX, 0, 2\n1, 1, X\n"
+    sistema = FileSystem(disk_file(entrada))
+    processos = [make_process(pid=0, priority=1), make_process(pid=1, priority=0)]
+    sistema.execute(processos)
+
+    assert "X" not in sistema.files
+
+
 def test_deletar_arquivo_inexistente_falha(disk_file, make_process, capsys):
     from filesystem import FileSystem
 
@@ -207,7 +242,6 @@ def test_deletar_arquivo_inexistente_falha(disk_file, make_process, capsys):
 # Processo inexistente
 # ----------------------------------------------------------------------
 
-@pytest.mark.xfail(reason="aguarda implementação do FileSystem")
 def test_processo_inexistente_gera_mensagem_e_nao_excecao(disk_file, make_process, capsys):
     from filesystem import FileSystem
 
@@ -219,22 +253,23 @@ def test_processo_inexistente_gera_mensagem_e_nao_excecao(disk_file, make_proces
 
     saida = capsys.readouterr().out
     assert "Falha" in saida
-    assert "não existe" in saida
+    assert "O processo 2 não existe." in saida
 
 
 # ----------------------------------------------------------------------
 # Saída completa do exemplo da especificação
 # ----------------------------------------------------------------------
 
-@pytest.mark.xfail(reason="aguarda implementação do FileSystem")
 def test_saida_do_exemplo_da_especificacao(disk_file, make_process, capsys):
     """Valida o bloco de saída do exemplo da seção 2.1.3.
 
-    Atenção: a operação 5 do arquivo é "1, 0, E, 2" — código 0, ou seja, criar.
-    O texto da saída esperada no PDF fala em "deletar". Seguimos a regra
-    normativa da seção 1.4 (0 = criar, 1 = deletar), então o resultado correto
-    para essa operação é a criação do arquivo E. Ajuste o assert conforme a
-    interpretação adotada pelo grupo.
+    Divergência registrada: a operação 5 do arquivo é "1, 0, E, 2" — código 0, ou seja,
+    criar. Mas o texto da saída esperada no PDF fala em "deletar o arquivo E". Seguimos
+    a regra normativa da seção 1.4 (0 = criar, 1 = deletar), então a operação 5 cria E
+    nos blocos 8 e 9, e o mapa termina com E E em vez de 0 0.
+
+    Para reproduzir o PDF ao pé da letra, troque a linha 5 do arquivo por "1, 1, E" e o
+    mapa final volta a ser 0 0 nos dois últimos blocos.
     """
     from filesystem import FileSystem
 
@@ -253,5 +288,6 @@ def test_saida_do_exemplo_da_especificacao(disk_file, make_process, capsys):
     assert "não pode criar o arquivo A" in saida
     assert "deletou o arquivo X" in saida
     assert "O processo 2 não existe." in saida
-    assert "criou o arquivo D" in saida
-    assert _mapa(saida) == ["D", "D", "D", "Y", "0", "Z", "Z", "Z", "0", "0"]
+    assert "criou o arquivo D (blocos 0, 1 e 2)" in saida
+    assert "criou o arquivo E (blocos 8 e 9)" in saida
+    assert _mapa(saida) == ["D", "D", "D", "Y", "0", "Z", "Z", "Z", "E", "E"]

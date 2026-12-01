@@ -34,7 +34,7 @@
 from process import Process, ProcessState
 
 MAX_IDLE_TICKS = 1000
-
+MOSTRAR_FRAMES = True
 
 class Dispatcher:
     """Lê os processos, admite, escala, executa e emite o relatório final."""
@@ -134,13 +134,10 @@ class Dispatcher:
         """
         admitted = self.scheduler.admit_possible(self._try_reserve)
         return len(admitted) > 0
-
+    
     def _try_reserve(self, process: Process) -> bool:
         """
         Reserva memória e recursos de E/S em conjunto, no modelo tudo-ou-nada.
-
-        A verificação de disponibilidade acontece antes de qualquer alocação, para que uma
-        falha parcial não deixe recursos presos a um processo que não vai executar.
 
         Args:
             process (Process): processo candidato à admissão.
@@ -156,8 +153,9 @@ class Dispatcher:
         self.memory.allocate(process)
         self.resources.allocate(process)
         self._print_creation(process)
+        self._print_frames(f"admissão de P{process.pid}")
         return True
-
+   
     def _schedule(self) -> None:
         """Coloca um processo na CPU, caso a CPU esteja livre."""
         if self.running is None:
@@ -167,7 +165,8 @@ class Dispatcher:
         """
         Executa uma instrução do processo que está na CPU.
 
-        A string de referência é descarregada uma única vez, na primeira execução do processo.
+        As referências de página são distribuídas ao longo do tempo de CPU, para que o mapa
+        de frames reflita a ocupação real a cada instrução.
 
         Returns:
             bool: True se uma instrução foi executada neste ciclo.
@@ -185,9 +184,12 @@ class Dispatcher:
         instruction = process.execute_instruction()
         print(f"P{process.pid} instruction {instruction}")
 
-        if process.pid not in self.simulated:
-            self.memory.run_references(process)
-            self.simulated.add(process.pid)
+        # Divide as referências restantes pelo número de ticks que ainda faltam, incluindo
+        # este. A ordem da string é preservada, então o total de faltas não se altera.
+        pendentes = self.memory.pending_references(process)
+        fatia = -(-pendentes // max(1, process.remaining_time + 1))
+        self.memory.reference_slice(process, fatia)
+        self._print_frames(f"P{process.pid} · instrução {instruction}")
 
         if process.is_finished:
             print(f"P{process.pid} return SIGINT")
@@ -197,7 +199,6 @@ class Dispatcher:
             self.running = None
 
         return True
-
     # ----------------------------------------------------------------------
     # Impressão
     # ----------------------------------------------------------------------
@@ -218,10 +219,23 @@ class Dispatcher:
         print(f"    scanners: {int(process.scanner)}")
         print(f"    modems: {int(process.modem)}")
         print(f"    drives: {int(process.sata)}")
+        
+    def _print_frames(self, momento: str) -> None:
+        """
+        Imprime a ocupação real dos frames em uma linha compacta por partição.
+
+        Args:
+            momento (str): rótulo que indica quando a leitura foi feita.
+        """
+        if not MOSTRAR_FRAMES:
+            return
+        print(f"[frames · {momento}]")
+        print(self.memory.frames_overview())
 
     def _print_report(self) -> None:
-        """Imprime o mapa de frames e as faltas de página por processo."""
-        print(self.memory.frames_report())
+        """Imprime o estado final dos frames e as faltas de página por processo."""
+        print("Estado final da memória física:")
+        print(self.memory.frames_overview())
 
         print("Número de Faltas de Páginas por processo:")
         for process in self.processes:
