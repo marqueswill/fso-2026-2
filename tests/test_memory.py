@@ -10,7 +10,7 @@ importável como módulo.
 
 import pytest
 
-from memory import MemoryError, MemoryManager
+from pseudo_so.memory import MemoryError, MemoryManager
 from process import Process
 
 # Strings de referência do exemplo da especificação.

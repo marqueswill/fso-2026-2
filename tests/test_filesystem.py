@@ -23,7 +23,9 @@ Regras da especificação:
     - Ao final, imprimir o mapa de ocupação com 0 nos blocos livres.
 """
 
-# Arquivo de disco do exemplo da especificação, com as operações no fim.
+# Arquivo de disco do exemplo da especificação (seção 2.1.3), com as operações no fim.
+# A última linha é "1, 1, E" — código 1, deletar —, que é a leitura que reproduz a saída do PDF
+# ("O processo 1 não pode deletar o arquivo E porque ele não existe").
 DISCO_EXEMPLO = """10
 3
 X, 0, 2
@@ -33,7 +35,7 @@ Z, 5, 3
 0, 1, X
 2, 0, B, 2
 0, 0, D, 3
-1, 0, E, 2
+1, 1, E
 """
 
 
@@ -98,10 +100,28 @@ def test_le_as_operacoes_do_arquivo(disk_file):
     sistema = FileSystem(disk_file(DISCO_EXEMPLO))
 
     assert len(sistema.operations) == 5
-    assert sistema.operations[0].pid == 0
-    assert sistema.operations[0].code == 0
-    assert sistema.operations[0].name == "A"
-    assert sistema.operations[0].blocks == 5
+
+    primeira = sistema.operations[0]
+    assert primeira.pid == 0
+    assert primeira.code == 0
+    assert primeira.name == "A"
+    assert primeira.blocks == 5
+
+    ultima = sistema.operations[-1]
+    assert ultima.pid == 1
+    assert ultima.code == 1
+    assert ultima.name == "E"
+    assert ultima.blocks == 0
+
+
+def test_operacao_de_remocao_sem_campo_de_blocos(disk_file):
+    """A linha de remoção não traz o quarto campo; o parser não pode exigir."""
+    from filesystem import FileSystem
+
+    sistema = FileSystem(disk_file("10\n0\n0, 1, X\n"))
+
+    assert sistema.operations[0].blocks == 0
+    assert sistema.operations[0].name == "X"
 
 
 # ----------------------------------------------------------------------
@@ -116,8 +136,7 @@ def test_cria_arquivo_em_bloco_livre(disk_file, make_process, capsys):
     sistema.execute([make_process(pid=0, priority=1)])
 
     saida = capsys.readouterr().out
-    assert "Operação 1 =>" in saida
-    assert "Sucesso" in saida
+    assert "Operação 1 => Sucesso" in saida
     assert _mapa(saida) == ["A", "A", "A", "0", "0", "0", "0", "0", "0", "0"]
 
 
@@ -143,7 +162,7 @@ def test_first_fit_nao_quebra_arquivo_em_blocos_espalhados(disk_file, make_proce
     sistema.execute([make_process(pid=0, priority=1)])
 
     saida = capsys.readouterr().out
-    assert "Falha" in saida
+    assert "Operação 1 => Falha" in saida
     assert "F" not in sistema.files
 
 
@@ -155,7 +174,7 @@ def test_criacao_falha_quando_pede_mais_blocos_que_o_disco(disk_file, make_proce
     sistema.execute([make_process(pid=0, priority=1)])
 
     saida = capsys.readouterr().out
-    assert "Falha" in saida
+    assert "Operação 1 => Falha" in saida
     assert "falta de espaço" in saida
 
 
@@ -167,7 +186,7 @@ def test_criacao_falha_com_nome_repetido(disk_file, make_process, capsys):
     sistema.execute([make_process(pid=0, priority=1)])
 
     saida = capsys.readouterr().out
-    assert "Falha" in saida
+    assert "Operação 1 => Falha" in saida
     assert "já existe" in saida
 
 
@@ -183,7 +202,7 @@ def test_usuario_deleta_arquivo_que_criou(disk_file, make_process, capsys):
     sistema.execute([make_process(pid=0, priority=1)])
 
     saida = capsys.readouterr().out
-    assert saida.count("Sucesso") == 2
+    assert saida.count("=> Sucesso") == 2
     assert "A" not in sistema.files
     assert _mapa(saida) == ["0"] * 10
 
@@ -197,7 +216,8 @@ def test_usuario_nao_deleta_arquivo_de_outro(disk_file, make_process, capsys):
     sistema.execute(processos)
 
     saida = capsys.readouterr().out
-    assert "Falha" in saida
+    assert "Operação 2 => Falha" in saida
+    assert "não pertence ao processo 1" in saida
     assert "A" in sistema.files
 
 
@@ -211,10 +231,11 @@ def test_tempo_real_deleta_arquivo_de_outro(disk_file, make_process, capsys):
 
     saida = capsys.readouterr().out
     assert "A" not in sistema.files
-    assert "deletou" in saida
+    assert "Operação 2 => Sucesso" in saida
+    assert "deletou o arquivo A" in saida
 
 
-def test_tempo_real_deleta_arquivo_herdado_do_disco(disk_file, make_process, capsys):
+def test_tempo_real_deleta_arquivo_herdado_do_disco(disk_file, make_process):
     """Arquivos carregados do disco não têm criador, então só tempo real remove."""
     from filesystem import FileSystem
 
@@ -234,7 +255,7 @@ def test_deletar_arquivo_inexistente_falha(disk_file, make_process, capsys):
     sistema.execute([make_process(pid=0, priority=1)])
 
     saida = capsys.readouterr().out
-    assert "Falha" in saida
+    assert "Operação 1 => Falha" in saida
     assert "não existe" in saida
 
 
@@ -252,7 +273,7 @@ def test_processo_inexistente_gera_mensagem_e_nao_excecao(disk_file, make_proces
     sistema.execute([make_process(pid=0), make_process(pid=1)])
 
     saida = capsys.readouterr().out
-    assert "Falha" in saida
+    assert "Operação 1 => Falha" in saida
     assert "O processo 2 não existe." in saida
 
 
@@ -261,15 +282,15 @@ def test_processo_inexistente_gera_mensagem_e_nao_excecao(disk_file, make_proces
 # ----------------------------------------------------------------------
 
 def test_saida_do_exemplo_da_especificacao(disk_file, make_process, capsys):
-    """Valida o bloco de saída do exemplo da seção 2.1.3.
+    """Reproduz o bloco de saída da seção 2.1.3.
 
-    Divergência registrada: a operação 5 do arquivo é "1, 0, E, 2" — código 0, ou seja,
-    criar. Mas o texto da saída esperada no PDF fala em "deletar o arquivo E". Seguimos
-    a regra normativa da seção 1.4 (0 = criar, 1 = deletar), então a operação 5 cria E
-    nos blocos 8 e 9, e o mapa termina com E E em vez de 0 0.
+    A operação 5 é "1, 1, E" — deletar —, e falha porque E nunca foi criado
+    nesta execução. É essa a leitura que fecha com o texto do PDF e com o mapa
+    final "D D D Y 0 Z Z Z 0 0".
 
-    Para reproduzir o PDF ao pé da letra, troque a linha 5 do arquivo por "1, 1, E" e o
-    mapa final volta a ser 0 0 nos dois últimos blocos.
+    Observação registrada no relatório: o PDF mostra, no exemplo de entrada, a
+    linha "1, 0, E, 2" (criar), mas a saída esperada descreve uma remoção. O
+    grupo adotou "1, 1, E" para que entrada e saída fiquem coerentes.
     """
     from filesystem import FileSystem
 
@@ -284,10 +305,14 @@ def test_saida_do_exemplo_da_especificacao(disk_file, make_process, capsys):
     saida = capsys.readouterr().out
 
     assert "Sistema de arquivos =>" in saida
-    assert "Operação 1 =>" in saida
-    assert "não pode criar o arquivo A" in saida
-    assert "deletou o arquivo X" in saida
+    assert "Operação 1 => Falha" in saida
+    assert "O processo 0 não pode criar o arquivo A (falta de espaço)." in saida
+    assert "Operação 2 => Sucesso" in saida
+    assert "O processo 0 deletou o arquivo X." in saida
+    assert "Operação 3 => Falha" in saida
     assert "O processo 2 não existe." in saida
-    assert "criou o arquivo D (blocos 0, 1 e 2)" in saida
-    assert "criou o arquivo E (blocos 8 e 9)" in saida
-    assert _mapa(saida) == ["D", "D", "D", "Y", "0", "Z", "Z", "Z", "E", "E"]
+    assert "Operação 4 => Sucesso" in saida
+    assert "O processo 0 criou o arquivo D (blocos 0, 1 e 2)." in saida
+    assert "Operação 5 => Falha" in saida
+    assert "O processo 1 não pode deletar o arquivo E porque ele não existe." in saida
+    assert _mapa(saida) == ["D", "D", "D", "Y", "0", "Z", "Z", "Z", "0", "0"]

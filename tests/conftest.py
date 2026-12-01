@@ -62,7 +62,7 @@ def make_memory():
     """Devolve uma fábrica de MemoryManager já com as strings informadas."""
 
     def _factory(*reference_strings):
-        from memory import MemoryManager
+        from pseudo_so.memory import MemoryManager
 
         return MemoryManager(list(reference_strings))
 

@@ -29,6 +29,9 @@
 #     relatório final possa exibi-lo mesmo depois de o processo terminar.
 #   - O particionamento é rígido: um processo de usuário nunca recebe frames 0..7, ainda que
 #     estejam livres, e vice-versa.
+#   - A string de referência é consumida de duas formas alternativas: run_references() processa
+#     tudo de uma vez e reference_slice() processa por partes. As duas compartilham o contador
+#     consumidas, então não podem ser usadas no mesmo processo, sob risco de dupla contagem.
 # =================================================================================================
 
 from process import Process
@@ -37,6 +40,7 @@ TOTAL_FRAMES = 20
 REAL_TIME_FRAMES = 8
 USER_FRAMES = TOTAL_FRAMES - REAL_TIME_FRAMES
 PRE_LOAD_PAGES = 1
+RESERVED_PAGE = -1  # marca frame reservado pelo processo, ainda sem página carregada
 
 
 class MemoryError(Exception):
@@ -69,7 +73,7 @@ class Frame:
     @property
     def is_reserved(self) -> bool:
         """Se o frame está reservado por um processo, mas ainda sem página carregada."""
-        return self.pid is not None and self.page is None
+        return self.pid is not None and self.page == RESERVED_PAGE
 
     def assign(self, pid: int, page: int) -> None:
         """Vincula o frame a uma página de um processo."""
@@ -84,8 +88,9 @@ class Frame:
     def __str__(self) -> str:
         if self.is_free:
             return f"[{self.index:02d}] livre"
-        page = "-" if self.page is None else f"pag{self.page}"
-        return f"[{self.index:02d}] P{self.pid}:{page}"
+        if self.is_reserved:
+            return f"[{self.index:02d}] P{self.pid}:reservado"
+        return f"[{self.index:02d}] P{self.pid}:pag{self.page}"
 
 
 class PageTable:
@@ -230,9 +235,11 @@ class MemoryManager:
         self._tables[process.pid] = table
         self._faults.setdefault(process.pid, 0)
 
-        reserved = [frame for frame in self._partition(process.is_real_time) if frame.is_free]
-        for frame in reserved[: process.max_frames]:
-            frame.assign(process.pid, -1)  # -1 marca frame reservado, sem página
+        reservados = [
+            frame for frame in self._partition(process.is_real_time) if frame.is_free
+        ]
+        for frame in reservados[: process.max_frames]:
+            frame.assign(process.pid, RESERVED_PAGE)
 
         process.pages_allocated = 0
         self._preload(process, table)
@@ -243,18 +250,29 @@ class MemoryManager:
         """Carrega a primeira página referenciada sem contabilizar falta."""
         if PRE_LOAD_PAGES < 1:
             return
-        references = self._references_of(process.pid)
-        if not references:
+
+        referencias = self._references_of(process.pid)
+        if not referencias:
             return
 
-        first_page = references[0]
-        frame = next(
-            frame
-            for frame in self._partition(process.is_real_time)
-            if frame.pid == process.pid and frame.page == -1
+        primeira = referencias[0]
+        frame = self._reserved_frame(process)
+        if frame is None:
+            return
+
+        frame.assign(process.pid, primeira)
+        table.bind(primeira, frame)
+
+    def _reserved_frame(self, process: Process) -> Frame | None:
+        """Devolve o primeiro frame reservado ao processo que ainda está sem página."""
+        return next(
+            (
+                frame
+                for frame in self._partition(process.is_real_time)
+                if frame.pid == process.pid and frame.page == RESERVED_PAGE
+            ),
+            None,
         )
-        frame.assign(process.pid, first_page)
-        table.bind(first_page, frame)
 
     def release(self, process: Process) -> None:
         """
@@ -283,8 +301,8 @@ class MemoryManager:
             return []
         raw = self._reference_strings[pid]
         if isinstance(raw, str):
-            return [int(value) for value in raw.split(",") if value.strip()]
-        return [int(value) for value in raw]
+            return [int(valor) for valor in raw.replace(",", " ").split()]
+        return [int(valor) for valor in raw]
 
     def reference(self, process: Process, page: int) -> bool:
         """
@@ -313,21 +331,13 @@ class MemoryManager:
         table.faults += 1
         self._faults[process.pid] = table.faults
 
-        reserved = next(
-            (
-                frame
-                for frame in self._partition(process.is_real_time)
-                if frame.pid == process.pid and frame.page == -1
-            ),
-            None,
-        )
-
-        if reserved is not None and not table.is_full:
-            reserved.assign(process.pid, page)
-            table.bind(page, reserved)
+        reservado = self._reserved_frame(process)
+        if reservado is not None and not table.is_full:
+            reservado.assign(process.pid, page)
+            table.bind(page, reservado)
         else:
-            victim_page = table.victim()
-            frame = table.unbind(victim_page)
+            vitima = table.victim()
+            frame = table.unbind(vitima)
             frame.assign(process.pid, page)
             table.bind(page, frame)
 
@@ -338,45 +348,24 @@ class MemoryManager:
         """
         Percorre a string de referência completa do processo.
 
+        Alternativa a reference_slice(): use uma ou outra para o mesmo processo.
+
         Args:
             process (Process): processo que está executando.
 
         Returns:
             int: total de faltas de página do processo até aqui.
         """
-        if process.pid not in self._tables:
+        table = self._tables.get(process.pid)
+        if table is None:
             return self.page_faults(process.pid)
-        for page in self._references_of(process.pid):
-            self.reference(process, page)
-        return self._tables[process.pid].faults
 
-    # ----------------------------------------------------------------------
-    # Relatórios
-    # ----------------------------------------------------------------------
+        referencias = self._references_of(process.pid)
+        for pagina in referencias[table.consumidas:]:
+            self.reference(process, pagina)
+        table.consumidas = len(referencias)
+        return table.faults
 
-    def page_faults(self, pid: int) -> int:
-        """
-        Devolve o total de faltas de página de um processo.
-
-        Args:
-            pid (int): identificador do processo.
-
-        Returns:
-            int: faltas contabilizadas, mesmo após a liberação dos frames.
-        """
-        table = self._tables.get(pid)
-        if table is not None:
-            return table.faults
-        return self._faults.get(pid, 0)
-
-    def frames_report(self) -> str:
-        """Desenha a ocupação atual dos 20 frames, em duas faixas."""
-        lines = ["Memória física (0-7 tempo real | 8-19 usuário):"]
-        for frame in self._frames:
-            prefix = "RT " if frame.is_real_time else "USR"
-            lines.append(f"  {prefix} {frame}")
-        return "\n".join(lines)
-    
     def pending_references(self, process: Process) -> int:
         """
         Quantas referências da string ainda não foram processadas.
@@ -409,16 +398,43 @@ class MemoryManager:
         table = self._tables.get(process.pid)
         if table is None:
             return 0
+
         referencias = self._references_of(process.pid)
         inicio = table.consumidas
         fim = min(inicio + max(0, quantidade), len(referencias))
+
         for pagina in referencias[inicio:fim]:
             self.reference(process, pagina)
+
         table.consumidas = fim
         return fim - inicio
 
+    # ----------------------------------------------------------------------
+    # Relatórios
+    # ----------------------------------------------------------------------
+
+    def page_faults(self, pid: int) -> int:
+        """
+        Devolve o total de faltas de página de um processo.
+
+        Args:
+            pid (int): identificador do processo.
+
+        Returns:
+            int: faltas contabilizadas, mesmo após a liberação dos frames.
+        """
+        table = self._tables.get(pid)
+        if table is not None:
+            return table.faults
+        return self._faults.get(pid, 0)
+
     def frames_overview(self) -> str:
-        """Linha compacta com a ocupação real das duas partições."""
+        """
+        Linha compacta com a ocupação real das duas partições.
+
+        Returns:
+            str: duas linhas, uma por partição, com os frames ocupados e o total livre.
+        """
         linhas = []
         for tempo_real, rotulo, total in (
             (True, "RT ", REAL_TIME_FRAMES),
@@ -426,11 +442,20 @@ class MemoryManager:
         ):
             frames = self._partition(tempo_real)
             ocupados = [
-                f"{frame.index:02d}→P{frame.pid}:p{frame.page}"
+                f"{frame.index:02d}→P{frame.pid}:"
+                f"{'reserv' if frame.is_reserved else f'p{frame.page}'}"
                 for frame in frames
                 if not frame.is_free
             ]
             livres = sum(1 for frame in frames if frame.is_free)
             detalhe = " ".join(ocupados) if ocupados else "nenhum frame ocupado"
             linhas.append(f"  {rotulo} livres {livres}/{total} | {detalhe}")
+        return "\n".join(linhas)
+
+    def frames_report(self) -> str:
+        """Desenha a ocupação dos 20 frames, um por linha, para inspeção detalhada."""
+        linhas = ["Memória física (0-7 tempo real | 8-19 usuário):"]
+        for frame in self._frames:
+            prefixo = "RT " if frame.is_real_time else "USR"
+            linhas.append(f"  {prefixo} {frame}")
         return "\n".join(linhas)

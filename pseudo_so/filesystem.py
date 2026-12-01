@@ -19,12 +19,17 @@
 #
 # Decisões de implementação:
 #
-#   - O disco é representado por uma lista de ocupantes: None indica bloco livre. O mapa impresso
-#     troca None por "0", conforme a especificação.
+#   - O disco é uma lista de ocupantes: None indica bloco livre. O mapa impresso troca None por
+#     "0", conforme a especificação.
 #   - A alocação é contígua e first-fit: a busca percorre o disco do bloco 0 em diante contando a
 #     sequência livre corrente. Um arquivo nunca é dividido em blocos espalhados.
 #   - Arquivos carregados do arquivo de entrada têm creator = None, porque não foram criados por
 #     nenhum processo desta execução. Só processos de tempo real podem removê-los.
+#   - As seções do arquivo de entrada têm naturezas diferentes: nas linhas de segmentos todas as
+#     colunas são numéricas, mas nas operações a terceira coluna é o nome do arquivo. Por isso o
+#     parsing das operações é feito campo a campo, e não por conversão em bloco.
+#   - O código da operação segue a seção 1.4: 0 cria, 1 deleta. Uma linha de remoção não traz o
+#     campo de blocos, e o parser não exige esse campo.
 #   - Processo inexistente gera mensagem na saída, nunca exceção: a operação é apenas descartada.
 #   - Arquivos persistem após o término do processo: nada é removido no encerramento.
 # =================================================================================================
@@ -108,21 +113,53 @@ class FileSystem:
                 f"{len(lines) - 2}."
             )
 
+        # Segmentos já gravados: o nome é uma letra, as outras duas colunas são numéricas.
         for line in lines[2:limite]:
-            name, start, size = self._split(line, 3, path)
-            self._place(name, start, size, creator=None)
+            partes = [parte.strip() for parte in line.split(",")]
+            if len(partes) != 3:
+                raise FileSystemError(
+                    f"{path}: segmento inválido (esperado arquivo, bloco e tamanho): {line}"
+                )
+            nome = self._name(partes[0], path)
+            try:
+                inicio = int(partes[1])
+                tamanho = int(partes[2])
+            except ValueError:
+                raise FileSystemError(
+                    f"{path}: bloco e tamanho do segmento devem ser inteiros: {line}"
+                ) from None
+            self._place(nome, inicio, tamanho, creator=None)
 
+        # Operações: a terceira coluna é o nome do arquivo, então o parsing é campo a campo.
         for line in lines[limite:]:
-            campos = self._split(line, None, path)
-            if len(campos) < 3:
+            partes = [parte.strip() for parte in line.split(",")]
+            if len(partes) < 3:
                 raise FileSystemError(
                     f"{path}: operação inválida (esperado pid, código e arquivo): {line}"
                 )
+
+            try:
+                pid = int(partes[0])
+                code = int(partes[1])
+            except ValueError:
+                raise FileSystemError(
+                    f"{path}: pid e código da operação devem ser inteiros: {line}"
+                ) from None
+
+            blocos = 0
+            if len(partes) > 3 and partes[3] != "":
+                try:
+                    blocos = int(partes[3])
+                except ValueError:
+                    raise FileSystemError(
+                        f"{path}: quantidade de blocos deve ser inteira: {line}"
+                    ) from None
+
             self.operations.append(Operation(
-                pid=campos[0],
-                code=campos[1],
-                name=self._name(line.split(",")[2], path),
-                blocks=campos[3] if len(campos) > 3 else 0,
+                pid=pid,
+                code=code,
+                name=self._name(partes[2], path),
+                blocks=blocos,
             ))
 
     @staticmethod
@@ -147,19 +184,6 @@ class FileSystem:
             raise FileSystemError(f"{path}: {campo} não pode ser negativo: {valor}")
         return valor
 
-    @classmethod
-    def _split(cls, line: str, esperados: int | None, path: str) -> list[int]:
-        """Separa uma linha por vírgula e converte os campos numéricos."""
-        partes = [parte.strip() for parte in line.split(",")]
-        if esperados is not None and len(partes) != esperados:
-            raise FileSystemError(
-                f"{path}: esperados {esperados} campos, encontrados {len(partes)}: {line}"
-            )
-        try:
-            return [int(parte) for parte in partes if parte != ""]
-        except ValueError:
-            raise FileSystemError(f"{path}: campos devem ser inteiros: {line}") from None
-
     @staticmethod
     def _name(text: str, path: str) -> str:
         """Valida o nome de um arquivo."""
@@ -176,33 +200,55 @@ class FileSystem:
         """
         Aplica todas as operações do arquivo e imprime o relatório do sistema de arquivos.
 
+        O formato segue a seção 2.1.3: o resultado sai na mesma linha da operação, seguido
+        da mensagem explicativa, sem linha em branco entre as operações.
+
         Args:
             processes (list[Process]): processos da execução, indexados pelo PID.
         """
         print("Sistema de arquivos =>")
 
         for numero, operation in enumerate(self.operations, start=1):
-            print(f"Operação {numero} =>")
-
-            if operation.pid >= len(processes) or operation.pid < 0:
-                print("Falha")
-                print(f"O processo {operation.pid} não existe.\n")
+            if operation.pid < 0 or operation.pid >= len(processes):
+                print(f"Operação {numero} => Falha")
+                print(f"O processo {operation.pid} não existe.")
                 continue
 
             process = processes[operation.pid]
 
             if operation.code == CREATE:
-                self._report_create(
-                    operation, self.create(operation.pid, operation.name, operation.blocks)
+                sucesso, detalhe = self.create(
+                    operation.pid, operation.name, operation.blocks
                 )
+                if sucesso:
+                    print(f"Operação {numero} => Sucesso")
+                    print(f"O processo {operation.pid} criou o arquivo "
+                          f"{operation.name} ({detalhe}).")
+                else:
+                    print(f"Operação {numero} => Falha")
+                    print(f"O processo {operation.pid} não pode criar o arquivo "
+                          f"{operation.name} ({detalhe}).")
+
             elif operation.code == DELETE:
-                self._report_delete(
-                    operation,
-                    self.delete(operation.pid, operation.name, process.is_real_time),
+                sucesso, detalhe = self.delete(
+                    operation.pid, operation.name, process.is_real_time
                 )
+                if sucesso:
+                    print(f"Operação {numero} => Sucesso")
+                    print(f"O processo {operation.pid} deletou o arquivo "
+                          f"{operation.name}.")
+                elif detalhe == "não existe":
+                    print(f"Operação {numero} => Falha")
+                    print(f"O processo {operation.pid} não pode deletar o arquivo "
+                          f"{operation.name} porque ele não existe.")
+                else:
+                    print(f"Operação {numero} => Falha")
+                    print(f"O processo {operation.pid} não pode deletar o arquivo "
+                          f"{operation.name} porque {detalhe}.")
+
             else:
-                print("Falha")
-                print(f"Código de operação inválido: {operation.code}.\n")
+                print(f"Operação {numero} => Falha")
+                print(f"Código de operação inválido: {operation.code}.")
 
         self.print_map()
 
@@ -219,7 +265,7 @@ class FileSystem:
             tuple[bool, str]: sucesso e detalhe (faixa de blocos ou motivo da falha).
         """
         if name in self.files:
-            return False, f"o arquivo {name} já existe"
+            return False, "o arquivo já existe"
         if size < 1:
             return False, "quantidade de blocos inválida"
 
@@ -308,29 +354,6 @@ class FileSystem:
     # ----------------------------------------------------------------------
     # Relatório
     # ----------------------------------------------------------------------
-
-    def _report_create(self, operation: Operation, result: tuple[bool, str]) -> None:
-        """Imprime o resultado de uma operação de criação."""
-        success, detail = result
-        print("Sucesso" if success else "Falha")
-        if success:
-            print(f"O processo {operation.pid} criou o arquivo {operation.name} ({detail}).\n")
-        else:
-            print(f"O processo {operation.pid} não pode criar o arquivo "
-                  f"{operation.name} ({detail}).\n")
-
-    def _report_delete(self, operation: Operation, result: tuple[bool, str]) -> None:
-        """Imprime o resultado de uma operação de remoção."""
-        success, detail = result
-        print("Sucesso" if success else "Falha")
-        if success:
-            print(f"O processo {operation.pid} deletou o arquivo {operation.name}.\n")
-        elif detail == "não existe":
-            print(f"O processo {operation.pid} não pode deletar o arquivo "
-                  f"{operation.name} porque ele não existe.\n")
-        else:
-            print(f"O processo {operation.pid} não pode deletar o arquivo "
-                  f"{operation.name} porque {detail}.\n")
 
     def map_line(self) -> str:
         """Devolve o mapa de ocupação em uma linha, com 0 nos blocos livres."""
