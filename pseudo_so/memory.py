@@ -425,6 +425,23 @@ class MemoryManager:
             (False, "USR", USER_FRAMES),
         ):
             frames = self._partition(tempo_real)
+            ocupados = []
+            for frame in frames:
+                if frame.is_free:
+                    continue
+                pagina = "reserv" if frame.page == -1 else f"p{frame.page}"
+                ocupados.append(f"{frame.index:02d}→P{frame.pid}:{pagina}")
+            livres = sum(1 for frame in frames if frame.is_free)
+            detalhe = " ".join(ocupados) if ocupados else "nenhum frame ocupado"
+            linhas.append(f"  {rotulo} livres {livres}/{total} | {detalhe}")
+        return "\n".join(linhas)
+        """Linha compacta com a ocupação real das duas partições."""
+        linhas = []
+        for tempo_real, rotulo, total in (
+            (True, "RT ", REAL_TIME_FRAMES),
+            (False, "USR", USER_FRAMES),
+        ):
+            frames = self._partition(tempo_real)
             ocupados = [
                 f"{frame.index:02d}→P{frame.pid}:p{frame.page}"
                 for frame in frames
