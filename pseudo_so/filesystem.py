@@ -22,7 +22,7 @@
 #
 # Assim, após o pseudo-SO executar todos os processos, ele deve mostrar na tela do computador um
 # mapa com a atual ocupação do disco, descrevendo quais arquivos estão em cada bloco, e quais são
-# os
+# blocos vazios (identificados por 0).
 # =================================================================================================
 
 from dataclasses import dataclass, field
@@ -119,7 +119,7 @@ class FileSystem:
                         message = f'FALHA: O processo {process.pid} não tem autorização para deletar o arquivo {file_name}.'
                         return OperationResult(False, message)
         else:
-            message = f'FALHA O opcode {op_code} é inválido.'
+            message = f'FALHA: O opcode {op_code} é inválido.'
             return OperationResult(False, message)
 
 
@@ -156,7 +156,7 @@ class FileSystem:
             return True
 
     def parse_files(self, files_path):
-        structures = {"num_blocks": 0, "file_owners": [], "operations": []}
+        structures = {"num_blocks": 0, "operations": []}
         allocated_blocks = 0
         data_segments = {}
 
@@ -188,7 +188,6 @@ class FileSystem:
                         pid, op, name, size = operation
                         pid = int(pid); op = int(op); size = int(size)
                         structures["operations"].append({"pid": pid, "op": op, "name": name, "size": size})
-                        structures["file_owners"].append({"pid": pid, "name": name})
                     elif operation[1] == '1':
                         pid, op, name = operation
                         pid = int(pid); op = int(op)
@@ -209,7 +208,7 @@ class FileSystem:
 
         return disk_blocks
 
-    def first_fit(self, needed_blocks) -> bool:
+    def first_fit(self, needed_blocks) -> list:
         # Verifica se o arquivo cabe no disco 
         if needed_blocks < 1:
             return [False, None]
