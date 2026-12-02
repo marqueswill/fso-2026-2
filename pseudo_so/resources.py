@@ -28,14 +28,6 @@ class Resource(Enum):
     SATA = "sata"
 
 
-class DoubleResourceAllocation(RuntimeError):
-    """Recursos alocados duas vezes para um mesmo processo."""
-
-
-class NoAvaliableResources(Exception):
-    """Não há recursos disponíveis para o processo."""
-
-
 class ResourceManager:
     TOTAL = {
         Resource.PRINTER: 2,
@@ -49,11 +41,12 @@ class ResourceManager:
         self.holders: set[int] = set()  # quais processos estão com recursos
 
     def allocate(self, process: Process) -> None:
+        # O despachante só aloca após can_allocate; chegar aqui com erro é bug.
         if process.pid in self.holders:
-            raise DoubleResourceAllocation
+            raise RuntimeError(f"P{process.pid} já possui recursos alocados.")
 
         if not self.can_allocate(process):
-            raise NoAvaliableResources
+            raise RuntimeError(f"Recursos indisponíveis para P{process.pid}.")
 
         for resource in self.resources_from(process):
             self.available[resource] -= 1

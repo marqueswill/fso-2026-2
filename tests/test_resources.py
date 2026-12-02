@@ -6,12 +6,7 @@ Cobrem disponibilidade inicial, exclusividade de uso (1 scanner, 2 impressoras,
 
 import pytest
 
-from resources import (
-    DoubleResourceAllocation,
-    NoAvaliableResources,
-    Resource,
-    ResourceManager,
-)
+from resources import Resource, ResourceManager
 
 
 def test_initial_available_resources():
@@ -57,7 +52,7 @@ def test_exclusive_single_unit_resources(make_process):
     assert manager.can_allocate(p1) is False
     assert manager.missing_for(p1) == [Resource.SCANNER, Resource.MODEM]
 
-    with pytest.raises(NoAvaliableResources):
+    with pytest.raises(RuntimeError, match="indisponíveis"):
         manager.allocate(p1)
 
     manager.release(p0)
@@ -89,7 +84,7 @@ def test_double_allocation_raises_without_modifying_availability(make_process):
 
     manager.allocate(process)
 
-    with pytest.raises(DoubleResourceAllocation):
+    with pytest.raises(RuntimeError, match="já possui"):
         manager.allocate(process)
 
     assert manager.available[Resource.PRINTER] == 1
@@ -127,7 +122,7 @@ def test_failed_allocation_does_not_partially_reserve(make_process):
 
     manager.allocate(holder)
 
-    with pytest.raises(NoAvaliableResources):
+    with pytest.raises(RuntimeError, match="indisponíveis"):
         manager.allocate(requester)
 
     # A impressora não deve ter sido decrementada na tentativa que falhou.
