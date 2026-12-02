@@ -36,7 +36,6 @@ class Termination(Enum):
 
 
 class RejectionReason(Enum):
-    REAL_TIME_WITH_IO = "Tempo real com IO"
     NOT_ENOUGH_MEMORY = "Sem memória suficiente."
 
 
@@ -69,6 +68,8 @@ class Dispatcher:
         self.logger = logger
 
     def run(self):
+        """Executa a simulação do SO."""
+
         while not self._all_finished():
             self.logger.set_tick(self.clock)
 
@@ -92,11 +93,9 @@ class Dispatcher:
         self.logger.page_faults(self.all_processes, self.memory)
         self.logger.file_operations(results)
         self.logger.disk_map(self.filesystem.disk_blocks)
-
         self.logger.final_state(
             self.all_processes, self.memory, self.resources, self.scheduler
         )
-
         self.logger.flush()
 
     def _all_finished(self):
@@ -116,6 +115,9 @@ class Dispatcher:
             if rejection_reason is not None:
                 self._finish(p, Termination.REJECTED, rejection_reason)
                 continue
+
+            if p.is_real_time and p.uses_io:
+                self.logger.real_time_io_ignored(p)
 
             self.scheduler.submit(p)
 
@@ -141,9 +143,6 @@ class Dispatcher:
             )
 
     def _rejection_reason(self, process: Process) -> RejectionReason | None:
-        if process.is_real_time and process.uses_io:
-            return RejectionReason.REAL_TIME_WITH_IO
-
         if not self.memory.can_ever_allocate(process):
             return RejectionReason.NOT_ENOUGH_MEMORY
 

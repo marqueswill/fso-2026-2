@@ -59,6 +59,18 @@ class EventLogger:
             "chegada", f"P{process.pid} rejeitado ({tipo(process)}): {reason.value}"
         )
 
+    def real_time_io_ignored(self, process):
+        pedidos = [
+            nome
+            for nome in ("printer", "scanner", "modem", "sata")
+            if getattr(process, nome)
+        ]
+        self._evento(
+            "E/S",
+            f"P{process.pid} (tempo real) pediu {', '.join(pedidos)}; "
+            "requisição ignorada, tempo real não usa E/S",
+        )
+
     def process_blocked(self, process, reason):
         # só registra quando o motivo muda, senão repete a cada tick
         if self.motivo_bloqueio.get(process.pid) == reason:
@@ -74,12 +86,14 @@ class EventLogger:
         }
         self.motivo_bloqueio.pop(process.pid, None)
 
+        # mostra o que foi de fato alocado (tempo real nunca recebe E/S)
+        alocados = {r.value for r in resources}
         self._evento(
             "dispatcher",
             f"P{process.pid} criado ({tipo(process)}) => priority {process.priority} | "
             f"frames {process.max_frames} | time {process.cpu_time} | "
-            f"printers {int(process.printer)} | scanners {int(process.scanner)} | "
-            f"modems {int(process.modem)} | drives {int(process.sata)}",
+            f"printers {int('printer' in alocados)} | scanners {int('scanner' in alocados)} | "
+            f"modems {int('modem' in alocados)} | drives {int('sata' in alocados)}",
         )
 
         msg = f"P{process.pid} reservou frames {intervalos([f.index for f in frames])}"

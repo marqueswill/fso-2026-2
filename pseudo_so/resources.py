@@ -82,6 +82,13 @@ class ResourceManager:
         return [r for r in self.resources_from(process) if self.available[r] == 0]
 
     def resources_from(self, process: Process) -> list[Resource]:
+        """Recursos que o processo efetivamente recebe.
+
+        Processos de tempo real não usam E/S: qualquer pedido deles é ignorado.
+        """
+        if process.is_real_time:
+            return []
+
         requested_resources = []
 
         for resource in Resource:
