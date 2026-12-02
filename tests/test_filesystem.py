@@ -62,6 +62,16 @@ def test_create_file_formats_single_and_multiple_blocks(make_process):
     assert fs.disk_blocks == ["A", "B", "B", "B", 0, 0]
 
 
+def test_create_file_summarizes_long_block_range(make_process):
+    fs = _load("files_create_long.txt")
+    p0 = make_process(pid=0, priority=1)
+
+    results = fs.execute([p0], set())
+
+    assert results[0].success is True
+    assert "(blocos 0 a 48)" in results[0].message
+
+
 def test_create_file_fails_when_duplicate_or_fragmented(make_process):
     # 4 blocos livres no total, mas separados em dois buracos de 2.
     fs = _load("files_duplicate_and_fragmented.txt")

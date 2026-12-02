@@ -87,7 +87,7 @@ class Dispatcher:
 
         self.logger.page_faults(self.all_processes, self.memory)
         self.logger.file_operations(results)
-        # self.logger.disk_map(self.filesystem.disk_blocks)
+        self.logger.disk_map(self.filesystem.disk_blocks)
         self.logger.final_state(
             self.all_processes, self.memory, self.resources, self.scheduler
         )

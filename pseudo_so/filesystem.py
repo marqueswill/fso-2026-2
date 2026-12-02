@@ -93,6 +93,9 @@ class FileSystem:
                 blocos = [i for i, b in enumerate(self.disk_blocks) if b == file_name]
                 if len(blocos) == 1:
                     blocos_str = f"bloco {blocos[0]}"
+                elif len(blocos) > 3:
+                    # alocação contígua: listar tudo só polui o log
+                    blocos_str = f"blocos {blocos[0]} a {blocos[-1]}"
                 else:
                     iniciais = ", ".join(str(b) for b in blocos[:-1])
                     blocos_str = f"blocos {iniciais} e {blocos[-1]}"

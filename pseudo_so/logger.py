@@ -310,11 +310,27 @@ class EventLogger:
         self._log()
 
     def _desenha_mapa(self, blocks, recuo=""):
-        borda = "+" + "---+" * len(blocks)
-        self._log(recuo + borda)
-        self._log(recuo + "|" + "".join(f" {b if b != 0 else '0'} |" for b in blocks))
-        self._log(recuo + borda)
-        self._log(recuo + " " + "".join(f"{i:^4}" for i in range(len(blocks))).rstrip())
+        # quebra o mapa em várias linhas para não passar de LARGURA colunas;
+        # a célula cresce para caber o maior nome de arquivo ou índice de bloco
+        if not blocks:
+            return
+        w = max(1, max(len(str(b)) for b in blocks), len(str(len(blocks) - 1)))
+        w += 1 - w % 2  # largura ímpar centraliza nomes de 1 caractere
+        passo = w + 3
+        por_linha = max(1, (LARGURA - len(recuo) - 1) // passo)
+
+        for inicio in range(0, len(blocks), por_linha):
+            if inicio:
+                self._log()
+            fatia = blocks[inicio : inicio + por_linha]
+            borda = "+" + ("-" * (w + 2) + "+") * len(fatia)
+            self._log(recuo + borda)
+            self._log(recuo + "|" + "".join(f" {str(b):^{w}} |" for b in fatia))
+            self._log(recuo + borda)
+            indices = "".join(
+                f"{inicio + j:^{passo}}" for j in range(len(fatia))
+            ).rstrip()
+            self._log(recuo + " " + indices)
 
     def page_faults(self, processes, memory):
         self._resumo_processos(processes, memory)
