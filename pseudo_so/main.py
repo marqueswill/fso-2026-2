@@ -87,7 +87,12 @@ import sys
 
 from dispatcher import Dispatcher
 from filesystem import FileSystem
-from input_parser import InputError, parse_processes, parse_reference_strings
+from input_parser import (
+    InputError,
+    parse_processes,
+    parse_reference_strings,
+    parse_files,
+)
 from memory import MemoryManager
 from resources import ResourceManager
 from scheduler import Scheduler
@@ -112,7 +117,7 @@ def main(argv):
                 f"{strings_path}: esperadas {len(processes)} strings de referência "
                 f"(uma por processo), encontradas {len(reference_strings)}."
             )
-        file_system = FileSystem(files_path)
+        structure, data_segments = parse_files(files_path)
     except OSError as e:
         print(f"erro ao ler arquivo de entrada: {e}", file=sys.stderr)
         return 1
@@ -124,7 +129,7 @@ def main(argv):
         processes=processes,
         memory=MemoryManager(reference_strings),
         resources=ResourceManager(),
-        filesystem=file_system,
+        filesystem=FileSystem(structure, data_segments),
         scheduler=Scheduler(),
         logger=EventLogger(),
     )

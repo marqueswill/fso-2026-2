@@ -8,12 +8,17 @@ da especificação.
 from pathlib import Path
 
 from filesystem import FileSystem
+from input_parser import parse_files
 
 EXAMPLES_DIR = Path(__file__).parent / "examples"
 
 
+def _load(name):
+    return FileSystem(*parse_files(f"{EXAMPLES_DIR}/{name}"))
+
+
 def test_initial_disk_population():
-    fs = FileSystem(f"{EXAMPLES_DIR}/files_initial.txt")
+    fs = _load("files_initial.txt")
 
     assert fs.total_blocks == 10
     assert fs.files == ["X", "Y", "Z"]
@@ -21,7 +26,7 @@ def test_initial_disk_population():
 
 
 def test_parse_files_ignores_blank_lines():
-    fs = FileSystem(f"{EXAMPLES_DIR}/files_with_blank_lines.txt")
+    fs = _load("files_with_blank_lines.txt")
 
     assert fs.total_blocks == 6
     assert fs.disk_blocks == ["X", "X", 0, 0, 0, 0]
@@ -30,7 +35,7 @@ def test_parse_files_ignores_blank_lines():
 
 def test_first_fit_chooses_first_contiguous_hole():
     # Blocos livres: [0, 1] (tam 2) e [3, 4, 5] (tam 3).
-    fs = FileSystem(f"{EXAMPLES_DIR}/files_first_fit.txt")
+    fs = _load("files_first_fit.txt")
 
     assert fs.first_fit(2) == [True, 0]
     assert fs.first_fit(3) == [True, 3]
@@ -38,14 +43,14 @@ def test_first_fit_chooses_first_contiguous_hole():
 
 
 def test_first_fit_rejects_non_positive_size():
-    fs = FileSystem(f"{EXAMPLES_DIR}/files_empty.txt")
+    fs = _load("files_empty.txt")
 
     assert fs.first_fit(0) == [False, None]
     assert fs.first_fit(-2) == [False, None]
 
 
 def test_create_file_formats_single_and_multiple_blocks(make_process):
-    fs = FileSystem(f"{EXAMPLES_DIR}/files_create_blocks.txt")
+    fs = _load("files_create_blocks.txt")
     p0 = make_process(pid=0, priority=1)
 
     results = fs.execute([p0], set())
@@ -59,7 +64,7 @@ def test_create_file_formats_single_and_multiple_blocks(make_process):
 
 def test_create_file_fails_when_duplicate_or_fragmented(make_process):
     # 4 blocos livres no total, mas separados em dois buracos de 2.
-    fs = FileSystem(f"{EXAMPLES_DIR}/files_duplicate_and_fragmented.txt")
+    fs = _load("files_duplicate_and_fragmented.txt")
     p0 = make_process(pid=0, priority=1)
 
     results = fs.execute([p0], set())
@@ -70,7 +75,7 @@ def test_create_file_fails_when_duplicate_or_fragmented(make_process):
 
 
 def test_real_time_can_delete_initial_and_user_files(make_process):
-    fs = FileSystem(f"{EXAMPLES_DIR}/files_real_time_delete.txt")
+    fs = _load("files_real_time_delete.txt")
     rt = make_process(pid=0, priority=0)
     user = make_process(pid=1, priority=1)
 
@@ -82,21 +87,21 @@ def test_real_time_can_delete_initial_and_user_files(make_process):
 
 
 def test_user_can_delete_only_own_files(make_process):
-    fs = FileSystem(f"{EXAMPLES_DIR}/files_user_permissions.txt")
+    fs = _load("files_user_permissions.txt")
     u1 = make_process(pid=1, priority=1)
     u2 = make_process(pid=2, priority=2)
 
     results = fs.execute([u1, u2], set())
 
-    assert results[0].success is True   # u1 cria A
+    assert results[0].success is True  # u1 cria A
     assert results[1].success is False  # u2 não pode deletar arquivo inicial X
     assert results[2].success is False  # u2 não pode deletar A (dono é u1)
-    assert results[3].success is True   # u1 deleta seu próprio arquivo A
+    assert results[3].success is True  # u1 deleta seu próprio arquivo A
     assert fs.disk_blocks == ["X", "X", 0, 0, 0, 0]
 
 
 def test_user_delete_nonexistent_file_reports_not_found(make_process):
-    fs = FileSystem(f"{EXAMPLES_DIR}/files_delete_nonexistent.txt")
+    fs = _load("files_delete_nonexistent.txt")
     user = make_process(pid=1, priority=1)
 
     results = fs.execute([user], set())
@@ -106,7 +111,7 @@ def test_user_delete_nonexistent_file_reports_not_found(make_process):
 
 
 def test_operation_by_nonexistent_process_fails(make_process):
-    fs = FileSystem(f"{EXAMPLES_DIR}/files_nonexistent_process.txt")
+    fs = _load("files_nonexistent_process.txt")
     p0 = make_process(pid=0, priority=0)
 
     results = fs.execute([p0], set())
@@ -116,7 +121,7 @@ def test_operation_by_nonexistent_process_fails(make_process):
 
 
 def test_rejected_process_cannot_operate_on_files(make_process):
-    fs = FileSystem(f"{EXAMPLES_DIR}/files_create_blocks.txt")
+    fs = _load("files_create_blocks.txt")
     p0 = make_process(pid=0, priority=0)
 
     results = fs.execute([p0], rejected_pids={0})
@@ -127,7 +132,7 @@ def test_rejected_process_cannot_operate_on_files(make_process):
 
 
 def test_specification_example_end_to_end(make_process):
-    fs = FileSystem(f"{EXAMPLES_DIR}/files_spec_example.txt")
+    fs = _load("files_spec_example.txt")
     p0 = make_process(pid=0, priority=0)
     p1 = make_process(pid=1, priority=0)
 

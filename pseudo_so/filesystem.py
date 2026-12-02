@@ -27,16 +27,16 @@
 
 from dataclasses import dataclass, field
 
+
 @dataclass
 class OperationResult:
     success: bool
     message: str
     disk: list = field(default_factory=list)  # estado do disco após a operação
 
-class FileSystem:
-    def __init__(self, files_path) -> None:
-        structure, data_segments = self.parse_files(files_path)
 
+class FileSystem:
+    def __init__(self, structure, data_segments) -> None:
         self.files = []
         self.file_owners = {}
         self.total_blocks = structure["num_blocks"]
@@ -71,7 +71,7 @@ class FileSystem:
 
         # Se não encontrou o processo retorna False
         if not process:
-            message = f'FALHA: O processo {op_pid} não existe.'
+            message = f"FALHA: O processo {op_pid} não existe."
             return OperationResult(False, message)
         else:
             priority = process.priority
@@ -79,30 +79,30 @@ class FileSystem:
         # Criar arquivo
         if op_code == 0:
             if file_name in self.files:
-                message = f'FALHA: O arquivo {file_name} já existe.'
+                message = f"FALHA: O arquivo {file_name} já existe."
                 return OperationResult(False, message)
 
             op_result = self.create_file(file_name, operation["size"])
 
             if op_result == False:
-                message = f'FALHA: O processo {op_pid} não conseguiu criar o arquivo {file_name} por falta de espaço!'
+                message = f"FALHA: O processo {op_pid} não conseguiu criar o arquivo {file_name} por falta de espaço!"
                 return OperationResult(False, message)
             else:
                 self.files.append(file_name)
                 self.file_owners[file_name] = process.pid
                 blocos = [i for i, b in enumerate(self.disk_blocks) if b == file_name]
                 if len(blocos) == 1:
-                    blocos_str = f'bloco {blocos[0]}'
+                    blocos_str = f"bloco {blocos[0]}"
                 else:
                     iniciais = ", ".join(str(b) for b in blocos[:-1])
-                    blocos_str = f'blocos {iniciais} e {blocos[-1]}'
-                message = f'SUCESSO: O processo {process.pid} criou o arquivo {file_name} ({blocos_str}).'
+                    blocos_str = f"blocos {iniciais} e {blocos[-1]}"
+                message = f"SUCESSO: O processo {process.pid} criou o arquivo {file_name} ({blocos_str})."
 
                 return OperationResult(True, message)
 
         elif op_code == 1:
             if file_name not in self.files:
-                message = f'FALHA: O processo {process.pid} não pode deletar o arquivo {file_name} porque ele não existe.'
+                message = f"FALHA: O processo {process.pid} não pode deletar o arquivo {file_name} porque ele não existe."
                 return OperationResult(False, message)
 
             # Se for processo de tempo real, sem problemas, pode deletar qualquer um.
@@ -110,7 +110,9 @@ class FileSystem:
                 self.delete_file(file_name)
                 self.files.remove(file_name)
                 self.file_owners.pop(file_name, None)
-                message = f'SUCESSO: O processo {process.pid} deletou o arquivo {file_name}.'
+                message = (
+                    f"SUCESSO: O processo {process.pid} deletou o arquivo {file_name}."
+                )
                 return OperationResult(True, message)
 
             # Se for processo de usuário, temos que verificar se ele é o dono do arquivo.
@@ -119,13 +121,13 @@ class FileSystem:
                     self.delete_file(file_name)
                     self.files.remove(file_name)
                     self.file_owners.pop(file_name)
-                    message = f'SUCESSO: O processo {process.pid} deletou o arquivo {file_name}.'
+                    message = f"SUCESSO: O processo {process.pid} deletou o arquivo {file_name}."
                     return OperationResult(True, message)
                 else:
-                    message = f'FALHA: O processo {process.pid} não tem autorização para deletar o arquivo {file_name}.'
+                    message = f"FALHA: O processo {process.pid} não tem autorização para deletar o arquivo {file_name}."
                     return OperationResult(False, message)
         else:
-            message = f'FALHA: O opcode {op_code} é inválido.'
+            message = f"FALHA: O opcode {op_code} é inválido."
             return OperationResult(False, message)
 
     def create_file(self, name, size):
@@ -155,55 +157,9 @@ class FileSystem:
 
         # Se mandou apagar sem ter o arquivo, retorna False
         if not found:
-            return False 
+            return False
         if found:
             return True
-
-    def parse_files(self, files_path):
-        structures = {"num_blocks": 0, "operations": []}
-        allocated_blocks = 0
-        data_segments = {}
-
-        # Abre o arquivo
-        with open(files_path, mode="r", encoding="utf-8") as file:
-            num = 0
-            for line in file:
-                line = line.strip()
-
-                if not line:
-                    continue
-                # Contar apenas linhas não vazias
-                num += 1
-
-                # Primeira linha: quantidade de blocos total
-                if (num == 1):
-                    structures["num_blocks"] = int(line)
-                # Segunda linha: quantidade de blocos ocupados
-                elif (num == 2):
-                    allocated_blocks = int(line)
-                # Linhas de alocação de segmentos
-                elif (num <= 2 + allocated_blocks):
-                    file, start, end = [item.strip() for item in line.split(",")]
-                    data_segments[file] = (int(start), int(end))
-                # Linhas de operações
-                else:
-                    operation = [item.strip() for item in line.split(",")]
-                    if operation[1] == '0':
-                        pid, op, name, size = operation
-                        pid = int(pid); op = int(op); size = int(size)
-                        structures["operations"].append({"pid": pid, "op": op, "name": name, "size": size})
-                    elif operation[1] == '1':
-                        pid, op, name = operation
-                        pid = int(pid); op = int(op)
-                        structures["operations"].append({"pid": pid, "op": op, "name": name})
-                    else:
-                        # Código de operação inválido: a linha é mantida para que a
-                        # execução a reporte como falha, em vez de descartá-la aqui.
-                        pid = int(operation[0])
-                        op = operation[1]
-                        name = operation[2] if len(operation) > 2 else ""
-                        structures["operations"].append({"pid": pid, "op": op, "name": name})
-        return [structures, data_segments]
 
     def populate_disk_blocks(self, segments):
         i = 0
