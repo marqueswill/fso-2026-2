@@ -195,15 +195,15 @@ class Dispatcher:
         if running_process.is_finished:
             self._finish(running_process)
         else:
+            old_priority = running_process.current_priority
+
             self.scheduler.return_process(
                 running_process
             )  # devolve processo pra fila de pronto
 
-            old_priority = running_process.current_priority
             self.logger.process_returned(
                 running_process, old_priority, self._queue_name(running_process)
             )
-
 
     def _is_stuck(self) -> bool:
         """Lógica para verificar se a simulação travou. Em teoria, isso só deve ocorrer por conta de algum bug."""
