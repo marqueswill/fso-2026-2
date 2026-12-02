@@ -85,11 +85,8 @@ class Dispatcher:
 
             self.clock += 1
 
-        # executa operações de arquivo apenas para processos válidos (não rejeitados)
-        valid_processes = [
-            p for p in self.all_processes if p.pid not in self.rejected_pids
-        ]
-        results = self.filesystem.execute(valid_processes)
+        # processos rejeitados recebem uma falha própria, distinta de "não existe"
+        results = self.filesystem.execute(self.all_processes, self.rejected_pids)
 
         # assumi que ele vai aplicar operações em batch com todos processos já criados
         self.logger.page_faults(self.all_processes, self.memory)

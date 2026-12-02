@@ -43,11 +43,17 @@ class FileSystem:
         self.disk_blocks = self.populate_disk_blocks(data_segments)
         self.operations = structure["operations"]
 
-    def execute(self, processes):
+    def execute(self, processes, rejected_pids):
         op_results = []
 
         for op in self.operations:
-            result = self.execute_operation(op, processes)
+            if op["pid"] in rejected_pids:
+                # O processo existe, mas foi rejeitado na admissão e nunca executou.
+                message = f'FALHA: O processo {op["pid"]} foi rejeitado na admissão e não pode operar sobre arquivos.'
+                result = OperationResult(False, message)
+            else:
+                result = self.execute_operation(op, processes)
+
             result.disk = list(self.disk_blocks)
             op_results.append(result)
 
@@ -75,7 +81,7 @@ class FileSystem:
             if file_name in self.files:
                 message = f'FALHA: O arquivo {file_name} já existe.'
                 return OperationResult(False, message)
-            
+
             op_result = self.create_file(file_name, operation["size"])
 
             if op_result == False:
@@ -93,36 +99,34 @@ class FileSystem:
                 message = f'SUCESSO: O processo {process.pid} criou o arquivo {file_name} ({blocos_str}).'
 
                 return OperationResult(True, message)
-            
-        elif op_code == 1:
-                if file_name not in self.files:
-                    message = f'FALHA: O processo {process.pid} não pode deletar o arquivo {file_name} porque ele não existe.'
-                    return OperationResult(False, message)
 
-                # Se for processo de tempo real, sem problemas, pode deletar qualquer um.
-                if priority == 0:
+        elif op_code == 1:
+            if file_name not in self.files:
+                message = f'FALHA: O processo {process.pid} não pode deletar o arquivo {file_name} porque ele não existe.'
+                return OperationResult(False, message)
+
+            # Se for processo de tempo real, sem problemas, pode deletar qualquer um.
+            if priority == 0:
+                self.delete_file(file_name)
+                self.files.remove(file_name)
+                self.file_owners.pop(file_name, None)
+                message = f'SUCESSO: O processo {process.pid} deletou o arquivo {file_name}.'
+                return OperationResult(True, message)
+
+            # Se for processo de usuário, temos que verificar se ele é o dono do arquivo.
+            else:
+                if self.file_owners.get(file_name) == process.pid:
                     self.delete_file(file_name)
                     self.files.remove(file_name)
-                    self.file_owners.pop(file_name, None)
+                    self.file_owners.pop(file_name)
                     message = f'SUCESSO: O processo {process.pid} deletou o arquivo {file_name}.'
                     return OperationResult(True, message)
-                    
-                # Se for processo de usuário, temos que verificar se ele é o dono do arquivo.
                 else:
-                    if self.file_owners.get(file_name) == process.pid:
-                        self.delete_file(file_name)
-                        self.files.remove(file_name)
-                        self.file_owners.pop(file_name)
-                        message = f'SUCESSO: O processo {process.pid} deletou o arquivo {file_name}.'
-                        return OperationResult(True, message)
-                    else:
-                        message = f'FALHA: O processo {process.pid} não tem autorização para deletar o arquivo {file_name}.'
-                        return OperationResult(False, message)
+                    message = f'FALHA: O processo {process.pid} não tem autorização para deletar o arquivo {file_name}.'
+                    return OperationResult(False, message)
         else:
             message = f'FALHA: O opcode {op_code} é inválido.'
             return OperationResult(False, message)
-
-
 
     def create_file(self, name, size):
         # Se couber, cria e retorna True
@@ -149,7 +153,7 @@ class FileSystem:
                 if found:
                     return True
 
-        # Se mandou apagar sem ter o arquivo, retorna False        
+        # Se mandou apagar sem ter o arquivo, retorna False
         if not found:
             return False 
         if found:
@@ -209,7 +213,7 @@ class FileSystem:
         return disk_blocks
 
     def first_fit(self, needed_blocks) -> list:
-        # Verifica se o arquivo cabe no disco 
+        # Verifica se o arquivo cabe no disco
         if needed_blocks < 1:
             return [False, None]
         free_segments = 0
@@ -230,8 +234,7 @@ class FileSystem:
             else:
                 in_sequence = False
                 free_segments = 0
-            
+
             i += 1
 
         return [False, None]
-

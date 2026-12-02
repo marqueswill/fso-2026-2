@@ -7,11 +7,13 @@ Repositório dos trabalhos da disciplina **Fundamentos de Sistemas Operacionais*
 | Nome | Matrícula | Papel no trabalho |
 |------|-----------|-------------------|
 | Gustavo De Oliveira Macedo | 211028515  | Gerenciador de Arquivos |
-| Kauan Henrique Da Silva Rodrigues | 221017050 | Gerenciador de E/S |
-| Paulo Octavio Lopes Schottz | 180049445 | Gerenciador de Memória |
-| Willyan Marques de Melo | 221020940 | Gerenciador de Processos |
+| Kauan Henrique Da Silva Rodrigues | 221017050 | Gerenciador de Processos, Escalonador |
+| Paulo Octavio Lopes Schottz | 180049445 | Gerenciador de Memória, , Despachante |
+| Willyan Marques de Melo | 221020940 | Gerenciador de E/S, Despachante |
 
-
+## Requisitos
+Sistema linux
+Python >= 3.10, sem dependências externas
 
 ## Como usar?
 
@@ -38,7 +40,7 @@ Ative o venv
 source .venv/bin/activate
 ```
 
-Instale as dependências
+Instale as dependências (apenas para desenvolvimento)
 
 ```
 pip install -r requirements.txt
