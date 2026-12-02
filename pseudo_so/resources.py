@@ -41,7 +41,7 @@ class ResourceManager:
         self.holders: set[int] = set()  # quais processos estão com recursos
 
     def allocate(self, process: Process) -> None:
-        # O despachante só aloca após can_allocate; chegar aqui com erro é bug.
+        # try_reserve do despachante só aloca após can_allocate; chegar aqui com erro é bug.
         if process.pid in self.holders:
             raise RuntimeError(f"P{process.pid} já possui recursos alocados.")
 

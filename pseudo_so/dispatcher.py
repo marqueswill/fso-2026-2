@@ -28,7 +28,6 @@ from resources import ResourceManager
 from scheduler import Scheduler
 from logger import EventLogger
 
-
 NOT_ENOUGH_MEMORY = "Sem memória suficiente."
 
 
@@ -43,7 +42,7 @@ class Dispatcher:
         scheduler: Scheduler,
         logger: EventLogger,
     ):
-        self.clock = 0
+        self.clock = 0  # tempo de simulação, 1 tick = 1 ms
         self.running_process = None  # processo sendo executado em um dado tick
         self.finished_processes = 0
         self.rejected_pids: set[int] = set()
@@ -64,28 +63,31 @@ class Dispatcher:
         """Executa a simulação do SO."""
 
         while not self._all_finished():
-            self.logger.set_tick(self.clock)
-
-            self._handle_arrivals()
-            self._admit_waiting()
+            self._handle_arrivals()  # coloca processos que "chegaram" na fila global
+            self._admit_waiting()  # passa da global para as demais, se possível
 
             if self._is_stuck():
                 self.logger.simulation_stuck()
                 break
 
-            self._schedule()
-            self.logger.process_aged(self.scheduler.apply_aging())
+            self._schedule()  # pega proximo processo.
+
+            self.logger.process_aged(
+                self.scheduler.apply_aging(),  # aplica aging nos processos fora da CPU
+            )
+
             self._execute()
 
             self.clock += 1
+            self.logger.set_tick(self.clock)
 
+        # assumi que ele vai aplicar operações em batch com todos processos já criados e executados
         # processos rejeitados recebem uma falha própria, distinta de "não existe"
         results = self.filesystem.execute(self.all_processes, self.rejected_pids)
 
-        # assumi que ele vai aplicar operações em batch com todos processos já criados
         self.logger.page_faults(self.all_processes, self.memory)
         self.logger.file_operations(results)
-        self.logger.disk_map(self.filesystem.disk_blocks)
+        # self.logger.disk_map(self.filesystem.disk_blocks)
         self.logger.final_state(
             self.all_processes, self.memory, self.resources, self.scheduler
         )
@@ -97,13 +99,15 @@ class Dispatcher:
 
     def _handle_arrivals(self):
         """Adciona os processos válidos à fila global caso o tick tenha chegado nele."""
+        # O pending arrivals é a lista de processo que ainda vão chegar
+        # O dispatcher adiciona eles à fila global conforme o clock avança
         while (
             self.pending_arrivals and self.pending_arrivals[0].start_time <= self.clock
         ):
             p = self.pending_arrivals.popleft()
             self.logger.process_arrived(p)
 
-            # Conjunto de trabalho maior que a partição: nunca poderá ser admitido
+            # Pede mais frames que o tamanho máximo da partição
             if not self.memory.can_ever_allocate(p):
                 self._reject(p, NOT_ENOUGH_MEMORY)
                 continue
@@ -116,6 +120,7 @@ class Dispatcher:
     def _admit_waiting(self):
         """Pede para o schedueler escalonar os processos que chegaram na fila global."""
 
+        # try_reserve passado para o scheduler decidir quem sai da fila global
         created = self.scheduler.admit_possible(self._try_reserve)
 
         # Quem ficou na fila global sem nem tentar reservar está atrás de um bloqueado
@@ -135,7 +140,7 @@ class Dispatcher:
             )
 
     def _try_reserve(self, process: Process) -> bool:
-        # Alocação de recursos deve ser feita em conjunto
+        # Alocação de memória e recursos feita em conjunto
         if not (
             self.memory.can_allocate(process) and self.resources.can_allocate(process)
         ):
@@ -175,27 +180,42 @@ class Dispatcher:
 
         running_process = self.running_process
         queue = self._queue_name(running_process)  # fila de onde saiu
+        n = (
+            running_process.execute_instruction()
+        )  #  consume o quantum para executar uma das intruções
 
-        n = running_process.execute_instruction()
         self.logger.instruction(running_process, n, queue)
 
         if n == 1:
-            # mesma semântica de memory.run_references, referência a referência
+            # estado da memória depende só do próprio processo e dos frames que ele recebeu.
+            # logo é possível simular todos os seus pagefaults na primeira instrução já
             results = self.memory.run_references(running_process)
-
             self.logger.page_references(running_process, results)
 
         if running_process.is_finished:
             self._finish(running_process)
         else:
             old_priority = running_process.current_priority
-            self.scheduler.return_process(running_process)
+
+            self.scheduler.return_process(
+                running_process
+            )  # devolve processo pra fila de pronto
+
             self.logger.process_returned(
                 running_process, old_priority, self._queue_name(running_process)
             )
 
-        self.running_process = None
+    def _is_stuck(self) -> bool:
+        """Lógica para verificar se a simulação travou. Em teoria, isso só deve ocorrer por conta de algum bug."""
+        return (
+            self.running_process is None  # CPU ociosa
+            and len(self.pending_arrivals) == 0  # Não vai chegar mais processo
+            and not self.scheduler.has_ready  # Não existe processo nas filas de pronto
+            and not self._all_finished()  # Ainda existe processo parado na fila global
+        )
+        # Isso só aconteceria se os recursos não fossem devolvidos ou se o admit_waiting falhasse por algum motivo.
 
+    ### Auxiliares
     def _queue_name(self, process: Process) -> str:
         """Nome da fila de prontos correspondente à prioridade atual do processo."""
         if process.is_real_time:
@@ -214,12 +234,3 @@ class Dispatcher:
         if missing:
             reasons.append("E/S ocupada: " + ", ".join(r.value for r in missing))
         return "; ".join(reasons) or "aguardando a vez na fila"
-
-    def _is_stuck(self) -> bool:
-        """Lógica para verificar se a simulação travou. Em teoria, isso só deve ocorrer por conta de algum bug."""
-        return (
-            self.running_process is None  # CPU ociosa
-            and not self.scheduler.has_ready  # Não existe processo PRONTO
-            and len(self.pending_arrivals) == 0  # Não vai chegar mais processo
-            and not self._all_finished()  # Ainda há processo não encerrado
-        )

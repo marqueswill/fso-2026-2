@@ -55,9 +55,7 @@ class EventLogger:
 
     def process_rejected(self, process, reason):
         self._hist(process)["rejeitado"] = reason
-        self._evento(
-            "chegada", f"P{process.pid} rejeitado ({tipo(process)}): {reason}"
-        )
+        self._evento("chegada", f"P{process.pid} rejeitado ({tipo(process)}): {reason}")
 
     def real_time_io_ignored(self, process):
         pedidos = [
@@ -298,12 +296,12 @@ class EventLogger:
 
     def file_operations(self, results):
         self._secao("Sistema de arquivos")
-        for numero, result in enumerate(results, start=1):
+        for numero, result in enumerate(results, start=1):  
             status = "Sucesso" if result.success else "Falha"
             self._log(f"Operação {numero} => {status}")
             self._log(f"  {result.message}")
-            if result.disk:
-                self._desenha_mapa(result.disk, recuo="  ")
+            # if result.disk:
+            #     self._desenha_mapa(result.disk, recuo="  ")
             self._log()
 
     def disk_map(self, blocks):
