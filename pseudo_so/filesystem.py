@@ -71,7 +71,7 @@ class FileSystem:
 
         # Se não encontrou o processo retorna False
         if not process:
-            message = f'FALHA: O processo {op_pid} não existe, portanto a operação {operation} não pode ser executada.'
+            message = f'FALHA: O processo {op_pid} não existe.'
             return OperationResult(False, message)
         else:
             priority = process.priority
