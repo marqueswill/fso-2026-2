@@ -9,7 +9,7 @@ definidas em tests/conftest.py.
 
 import pytest
 
-from memory import MemoryError
+from memory import MemoryManagerError
 
 # ----------------------------------------------------------------------
 # Alocação e pré-carga
@@ -23,7 +23,6 @@ def test_allocate_reserves_working_set_and_preloads_first_page(
     process = make_process(pid=0, priority=1, max_frames=4)
 
     assert manager.allocate(process) is True
-    assert process.pages_allocated == 1
     assert manager.free_frames(is_real_time=False) == 8
 
 
@@ -44,7 +43,7 @@ def test_double_allocation_raises(make_memory, make_process, reference_p0):
     process = make_process(pid=0, priority=1, max_frames=4)
     manager.allocate(process)
 
-    with pytest.raises(MemoryError):
+    with pytest.raises(MemoryManagerError):
         manager.allocate(process)
 
 
@@ -126,7 +125,7 @@ def test_hit_does_not_change_fault_counter(make_memory, make_process):
     process = make_process(pid=0, priority=1, max_frames=4)
     manager.allocate(process)
 
-    assert manager.reference(process, 1) is False
+    assert manager.access(process, 1).fault is False
     assert manager.page_faults(0) == 0
 
 
@@ -137,14 +136,14 @@ def test_lru_local_evicts_the_least_recently_used_page(make_memory, make_process
 
     # Preenche os 4 frames: pré-carga da página 1, depois 2, 3 e 4.
     for page in (2, 3, 4):
-        manager.reference(process, page)
+        manager.access(process, page)
 
     # A página 1 é a menos recentemente usada e deve sair.
-    assert manager.reference(process, 5) is True
+    assert manager.access(process, 5).fault is True
     assert manager.page_faults(0) == 4
 
     # Como a página 1 saiu, referenciá-la de novo gera falta.
-    assert manager.reference(process, 1) is True
+    assert manager.access(process, 1).fault is True
     assert manager.page_faults(0) == 5
 
 
@@ -154,12 +153,12 @@ def test_preloaded_page_is_evicted_when_not_used_again(make_memory, make_process
     manager.allocate(process)
 
     # Pré-carga da página 1 ocupa um frame; a página 2 ocupa o segundo.
-    assert manager.reference(process, 2) is True
+    assert manager.access(process, 2).fault is True
     assert manager.page_faults(0) == 1
 
     # A página 1 não foi tocada depois da carga, então é a vítima.
-    assert manager.reference(process, 3) is True
-    assert manager.reference(process, 1) is True
+    assert manager.access(process, 3).fault is True
+    assert manager.access(process, 1).fault is True
     assert manager.page_faults(0) == 3
 
 
@@ -174,9 +173,9 @@ def test_local_replacement_does_not_evict_other_process_pages(
 
     # P0 troca de página várias vezes; a página 9 de P1 continua carregada.
     for page in (2, 3, 4):
-        manager.reference(first, page)
+        manager.access(first, page)
 
-    assert manager.reference(second, 9) is False
+    assert manager.access(second, 9).fault is False
     assert manager.page_faults(1) == 0
 
 
@@ -186,12 +185,12 @@ def test_reference_to_unallocated_process_raises(
     manager = make_memory(reference_p0)
     process = make_process(pid=0, priority=1, max_frames=4)
 
-    with pytest.raises(MemoryError):
-        manager.reference(process, 1)
+    with pytest.raises(MemoryManagerError):
+        manager.access(process, 1)
 
 
 # ----------------------------------------------------------------------
-# Liberação e relatório
+# Liberação
 # ----------------------------------------------------------------------
 
 
@@ -207,23 +206,7 @@ def test_release_frees_frames_and_preserves_fault_count(
     manager.release(process)
 
     assert manager.free_frames(is_real_time=False) == 12
-    assert process.pages_allocated == 0
     assert manager.page_faults(0) == faults_before
-
-
-def test_print_report_lists_every_process(make_memory, make_process, capsys):
-    manager = make_memory([1, 2, 3], [1])
-    allocated = make_process(pid=0, priority=1, max_frames=1)
-    never_allocated = make_process(pid=1, priority=1, max_frames=1)
-    manager.allocate(allocated)
-    manager.run_references(allocated)
-
-    manager.print_report([allocated, never_allocated])
-
-    output = capsys.readouterr().out
-    assert "Número de Faltas de Páginas por processo:" in output
-    assert "P0 = 2 faltas de páginas" in output
-    assert "P1 = 0 faltas de páginas" in output
 
 
 # ----------------------------------------------------------------------
