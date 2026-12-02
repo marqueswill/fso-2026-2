@@ -1,12 +1,4 @@
-"""Testes de fluxo completo (end-to-end) a partir de main.py.
-
-Exercitam o pseudo-SO completo com cenários baseados na especificação:
-- exemplo oficial da especificação (págs. 5-7 do PDF);
-- processos de usuário com MLFQ, preempção, aging, disputa de E/S e permissões;
-- prioridade absoluta de tempo real (sem preempção), isolamento de partições,
-  rejeições e bloqueio de operações de arquivo para processos rejeitados;
-- validações de argumentos e erros de entrada na CLI (main.py).
-"""
+"""Testes de fluxo completo (end-to-end) a partir de main.py."""
 
 from pathlib import Path
 
