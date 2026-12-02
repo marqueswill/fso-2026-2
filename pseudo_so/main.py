@@ -50,6 +50,7 @@ from scheduler import Scheduler
 from logger import EventLogger
 
 
+# faz o parser das informações e passa para o dispatcher para instanciá-lo
 def main(argv):
     if len(argv) != 4:
         program = os.path.basename(argv[0])

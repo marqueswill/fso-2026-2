@@ -73,7 +73,7 @@ class Dispatcher:
             self._schedule()  # pega proximo processo.
 
             self.logger.process_aged(
-                self.scheduler.apply_aging(),
+                self.scheduler.apply_aging(),  # aplica aging nos processos fora da CPU
             )
 
             self._execute()
@@ -81,16 +81,14 @@ class Dispatcher:
             self.clock += 1
             self.logger.set_tick(self.clock)
 
+        # assumi que ele vai aplicar operações em batch com todos processos já criados e executados
         # processos rejeitados recebem uma falha própria, distinta de "não existe"
         results = self.filesystem.execute(self.all_processes, self.rejected_pids)
 
-        # assumi que ele vai aplicar operações em batch com todos processos já criados
         self.logger.page_faults(self.all_processes, self.memory)
         self.logger.file_operations(results)
-        self.logger.disk_map(self.filesystem.disk_blocks)
-        self.logger.final_state(
-            self.all_processes, self.memory, self.resources, self.scheduler
-        )
+        # self.logger.disk_map(self.filesystem.disk_blocks)
+        self.logger.final_state(self.all_processes, self.memory, self.resources, self.scheduler)
         self.logger.flush()
 
     def _all_finished(self):
@@ -99,13 +97,15 @@ class Dispatcher:
 
     def _handle_arrivals(self):
         """Adciona os processos válidos à fila global caso o tick tenha chegado nele."""
+        # O pending arrivals é a lista de processo que ainda vão chegar
+        # O dispatcher adiciona eles à fila global conforme o clock avança
         while (
             self.pending_arrivals and self.pending_arrivals[0].start_time <= self.clock
         ):
             p = self.pending_arrivals.popleft()
             self.logger.process_arrived(p)
 
-            # Conjunto de trabalho maior que a partição: nunca poderá ser admitido
+            # Pede mais frames que o tamanho máximo da partição
             if not self.memory.can_ever_allocate(p):
                 self._reject(p, NOT_ENOUGH_MEMORY)
                 continue
@@ -118,6 +118,7 @@ class Dispatcher:
     def _admit_waiting(self):
         """Pede para o schedueler escalonar os processos que chegaram na fila global."""
 
+        # try_reserve passado para o scheduler decidir quem sai da fila global
         created = self.scheduler.admit_possible(self._try_reserve)
 
         # Quem ficou na fila global sem nem tentar reservar está atrás de um bloqueado
@@ -137,7 +138,7 @@ class Dispatcher:
             )
 
     def _try_reserve(self, process: Process) -> bool:
-        # Alocação de recursos deve ser feita em conjunto
+        # Alocação de memória e recursos feita em conjunto
         if not (
             self.memory.can_allocate(process) and self.resources.can_allocate(process)
         ):
@@ -177,7 +178,9 @@ class Dispatcher:
 
         running_process = self.running_process
         queue = self._queue_name(running_process)  # fila de onde saiu
-        n = running_process.execute_instruction()
+        n = (
+            running_process.execute_instruction()
+        )  #  consume o quantum para executar uma das intruções
 
         self.logger.instruction(running_process, n, queue)
 
@@ -190,15 +193,16 @@ class Dispatcher:
         if running_process.is_finished:
             self._finish(running_process)
         else:
+            self.scheduler.return_process(
+                running_process
+            )  # devolve processo pra fila de pronto
+
             old_priority = running_process.current_priority
-
-            self.scheduler.return_process(running_process)
-
             self.logger.process_returned(
                 running_process, old_priority, self._queue_name(running_process)
             )
 
-        self.running_process = None
+        self.running_process = None  # Libera CPU
 
     def _is_stuck(self) -> bool:
         """Lógica para verificar se a simulação travou. Em teoria, isso só deve ocorrer por conta de algum bug."""
