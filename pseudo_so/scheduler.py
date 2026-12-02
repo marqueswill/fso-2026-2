@@ -210,17 +210,6 @@ class Scheduler:
         """
         return list(self.global_queue)
 
-    def reject(self, process: Process) -> None:
-        """Retira da fila global um processo que nunca poderá ser admitido.
-
-        Args:
-            process (Process): processo a ser descartado da fila global.
-
-        Raises:
-            ValueError: se o processo não estiver na fila global.
-        """
-        self.global_queue.remove(process)
-
     # ----------------------------------------------------------------------
     # Escalonamento
     # ----------------------------------------------------------------------

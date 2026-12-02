@@ -39,7 +39,6 @@ class Process:
     current_priority: int = field(init=False)
     remaining_time: int = field(init=False)
     wait_time: int = field(default=0, init=False)
-    pages_allocated: int = field(default=0, init=False)
 
     def __post_init__(self):
         self.current_priority = self.priority
