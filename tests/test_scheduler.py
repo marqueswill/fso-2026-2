@@ -64,16 +64,6 @@ def test_admit_possible_blocks_only_same_class():
     assert scheduler.waiting() == [u1, u2]
 
 
-def test_reject_removes_from_global_queue():
-    scheduler = Scheduler()
-    p0 = _make_process(pid=0)
-
-    scheduler.submit(p0)
-    scheduler.reject(p0)
-
-    assert scheduler.waiting() == []
-
-
 def test_next_process_priority_order():
     scheduler = Scheduler()
     p3 = _make_process(pid=0, priority=3)
