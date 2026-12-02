@@ -196,6 +196,13 @@ class FileSystem:
                         pid, op, name = operation
                         pid = int(pid); op = int(op)
                         structures["operations"].append({"pid": pid, "op": op, "name": name})
+                    else:
+                        # Código de operação inválido: a linha é mantida para que a
+                        # execução a reporte como falha, em vez de descartá-la aqui.
+                        pid = int(operation[0])
+                        op = operation[1]
+                        name = operation[2] if len(operation) > 2 else ""
+                        structures["operations"].append({"pid": pid, "op": op, "name": name})
         return [structures, data_segments]
 
     def populate_disk_blocks(self, segments):
