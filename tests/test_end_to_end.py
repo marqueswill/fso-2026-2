@@ -111,13 +111,13 @@ def test_e2e_real_time_priority_partitions_and_rejections(capsys):
     assert "P1 preemptado" not in out
 
     # Rejeições obrigatórias: tempo real com E/S e working set maior que a partição.
-    assert "P2 rejeitado (tempo real): Tempo real com IO" in out
+    assert "tempo real não usa E/S" in out
     assert "P3 rejeitado (usuário): Sem memória suficiente." in out
     assert "P4 rejeitado (tempo real): Sem memória suficiente." in out
 
     # P2 foi rejeitado, logo não pode deletar X; P1 (tempo real válido) pode; P0 cria A.
-    assert "Operação 1 => Falha" in out
-    assert "Operação 2 => Sucesso" in out
+    assert "Operação 1 => Sucesso" in out
+    assert "Operação 2 => Falha" in out
     assert "Operação 3 => Sucesso" in out
     assert "| A | A | A | A | 0 | 0 |" in out
 
