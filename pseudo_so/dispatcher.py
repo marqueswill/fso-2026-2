@@ -88,7 +88,9 @@ class Dispatcher:
         self.logger.page_faults(self.all_processes, self.memory)
         self.logger.file_operations(results)
         # self.logger.disk_map(self.filesystem.disk_blocks)
-        self.logger.final_state(self.all_processes, self.memory, self.resources, self.scheduler)
+        self.logger.final_state(
+            self.all_processes, self.memory, self.resources, self.scheduler
+        )
         self.logger.flush()
 
     def _all_finished(self):
@@ -202,7 +204,6 @@ class Dispatcher:
                 running_process, old_priority, self._queue_name(running_process)
             )
 
-        self.running_process = None  # Libera CPU
 
     def _is_stuck(self) -> bool:
         """Lógica para verificar se a simulação travou. Em teoria, isso só deve ocorrer por conta de algum bug."""
