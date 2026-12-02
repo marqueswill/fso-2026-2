@@ -20,7 +20,6 @@
 # =================================================================================================
 
 from collections import deque
-from enum import Enum
 
 from filesystem import FileSystem
 from memory import MemoryManager
@@ -30,13 +29,7 @@ from scheduler import Scheduler
 from logger import EventLogger
 
 
-class Termination(Enum):
-    FINISHED = "terminou"
-    REJECTED = "rejeitado"
-
-
-class RejectionReason(Enum):
-    NOT_ENOUGH_MEMORY = "Sem memória suficiente."
+NOT_ENOUGH_MEMORY = "Sem memória suficiente."
 
 
 class Dispatcher:
@@ -110,10 +103,9 @@ class Dispatcher:
             p = self.pending_arrivals.popleft()
             self.logger.process_arrived(p)
 
-            # Verifica se o processo é válido e pode entrar na fila global
-            rejection_reason = self._rejection_reason(p)
-            if rejection_reason is not None:
-                self._finish(p, Termination.REJECTED, rejection_reason)
+            # Conjunto de trabalho maior que a partição: nunca poderá ser admitido
+            if not self.memory.can_ever_allocate(p):
+                self._reject(p, NOT_ENOUGH_MEMORY)
                 continue
 
             if p.is_real_time and p.uses_io:
@@ -142,12 +134,6 @@ class Dispatcher:
                 queue=self._queue_name(p),
             )
 
-    def _rejection_reason(self, process: Process) -> RejectionReason | None:
-        if not self.memory.can_ever_allocate(process):
-            return RejectionReason.NOT_ENOUGH_MEMORY
-
-        return None
-
     def _try_reserve(self, process: Process) -> bool:
         # Alocação de recursos deve ser feita em conjunto
         if not (
@@ -161,26 +147,21 @@ class Dispatcher:
 
         return True
 
-    def _finish(
-        self,
-        process: Process,
-        termination: Termination,
-        reason: RejectionReason | None = None,
-    ):
+    def _reject(self, process: Process, reason: str):
+        """Encerra um processo que nunca poderá ser admitido."""
+        self.rejected_pids.add(process.pid)
+        self.logger.process_rejected(process, reason)
+        self.finished_processes += 1
 
-        if termination == Termination.REJECTED:
-            self.rejected_pids.add(process.pid)
-            self.logger.process_rejected(process, reason)
-
-        if termination == Termination.FINISHED:
-            # captura o que o processo tinha antes de devolver, para o log
-            frames = self.memory.frames_of(process.pid)
-            resources = self.resources.resources_from(process)
-            faults = self.memory.page_faults(process.pid)
-            self.resources.release(process)
-            self.memory.release(process)
-            self.logger.process_finished(process, frames, resources, faults)
-
+    def _finish(self, process: Process):
+        """Encerra um processo que terminou de executar e devolve seus recursos."""
+        # captura o que o processo tinha antes de devolver, para o log
+        frames = self.memory.frames_of(process.pid)
+        resources = self.resources.resources_from(process)
+        faults = self.memory.page_faults(process.pid)
+        self.resources.release(process)
+        self.memory.release(process)
+        self.logger.process_finished(process, frames, resources, faults)
         self.finished_processes += 1
 
     def _schedule(self):
@@ -205,7 +186,7 @@ class Dispatcher:
             self.logger.page_references(running_process, results)
 
         if running_process.is_finished:
-            self._finish(running_process, Termination.FINISHED)
+            self._finish(running_process)
         else:
             old_priority = running_process.current_priority
             self.scheduler.return_process(running_process)

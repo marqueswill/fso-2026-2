@@ -54,9 +54,9 @@ class EventLogger:
         self._hist(process)["chegada"] = self.clock
 
     def process_rejected(self, process, reason):
-        self._hist(process)["rejeitado"] = reason.value
+        self._hist(process)["rejeitado"] = reason
         self._evento(
-            "chegada", f"P{process.pid} rejeitado ({tipo(process)}): {reason.value}"
+            "chegada", f"P{process.pid} rejeitado ({tipo(process)}): {reason}"
         )
 
     def real_time_io_ignored(self, process):
